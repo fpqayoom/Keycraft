@@ -1,0 +1,176 @@
+package com.keycraft.keyboard
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Night = Color(0xFF080A14)
+private val Panel = Color(0xFF14182A)
+private val Violet = Color(0xFF8B5CF6)
+private val Cyan = Color(0xFF22D3EE)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Violet,
+                    secondary = Cyan,
+                    background = Night,
+                    surface = Panel
+                )
+            ) {
+                KeyCraftHome(
+                    onEnable = { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                    onChoose = {
+                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                        imm.showInputMethodPicker()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyCraftHome(onEnable: () -> Unit, onChoose: () -> Unit) {
+    var showInfo by remember { mutableStateOf(false) }
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF11132B), Night)))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF35206B)) {
+                    Text("K", modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
+                        color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("KEYCRAFT", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Your keyboard. Your rules.", color = Cyan, fontSize = 13.sp)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Make typing yours.", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("A keyboard built around the way you think, type and create.",
+                    color = Color(0xFFB7BED2), fontSize = 15.sp)
+            }
+
+            KeyboardPreview()
+
+            ActionCard(
+                icon = { Icon(Icons.Default.Keyboard, contentDescription = null, tint = Cyan) },
+                title = "Enable KeyCraft",
+                subtitle = "Open Android keyboard settings and turn on KeyCraft.",
+                button = "Open settings",
+                onClick = onEnable
+            )
+            ActionCard(
+                icon = { Icon(Icons.Default.Tune, contentDescription = null, tint = Violet) },
+                title = "Choose your keyboard",
+                subtitle = "Switch the active input method to KeyCraft.",
+                button = "Choose keyboard",
+                onClick = onChoose
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FeatureTile(Modifier.weight(1f), Icons.Default.Palette, "Theme Studio", "Coming next")
+                FeatureTile(Modifier.weight(1f), Icons.Default.Tune, "Layout Studio", "Coming next")
+            }
+            Spacer(Modifier.weight(1f))
+            Text("KEYCRAFT  •  VERSION 0.1.0", color = Color(0xFF68718A),
+                fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}
+
+@Composable
+private fun KeyboardPreview() {
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(22.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("DARK / NEON", color = Cyan, fontSize = 10.sp)
+        }
+        listOf("QWERTYUIOP", "ASDFGHJKL", "⇧ZXCVBNM⌫").forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { ch ->
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .background(Color(0xFF252B43), RoundedCornerShape(7.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { Text(ch.toString(), color = Color.White, fontSize = 12.sp) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            PreviewKey("123", 1f); PreviewKey("🌐", 1f); PreviewKey("space", 5f); PreviewKey("↵", 1f, true)
+        }
+    }
+}
+
+@Composable
+private fun PreviewKey(label: String, weight: Float, accent: Boolean = false) {
+    Box(Modifier.weight(weight).height(34.dp)
+        .background(if (accent) Violet else Color(0xFF252B43), RoundedCornerShape(7.dp)),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = Color.White, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ActionCard(
+    icon: @Composable () -> Unit, title: String, subtitle: String, button: String, onClick: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            icon()
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        Text(subtitle, color = Color(0xFFADB5CA), fontSize = 13.sp)
+        Button(onClick = onClick, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Violet),
+            shape = RoundedCornerShape(12.dp)) { Text(button, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun FeatureTile(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                        title: String, subtitle: String) {
+    Column(modifier.background(Panel, RoundedCornerShape(16.dp)).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(icon, contentDescription = null, tint = Cyan)
+        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(subtitle, color = Color(0xFF8993AC), fontSize = 11.sp)
+    }
+}
