@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 
@@ -72,6 +73,20 @@ private fun KeyCraftHome(
     onEnable: () -> Unit,
     onChoose: () -> Unit
 ) {
+
+    var showLayoutStudio by remember {
+        mutableStateOf(false)
+    }
+
+    if (showLayoutStudio) {
+        LayoutStudioScreen(
+            onBack = {
+                showLayoutStudio = false
+            }
+        )
+        return
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Night
@@ -178,18 +193,22 @@ private fun KeyCraftHome(
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+
                 FeatureTile(
-                    Modifier.weight(1f),
-                    Icons.Default.Palette,
-                    "Theme Studio",
-                    "Coming next"
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Palette,
+                    title = "Theme Studio",
+                    subtitle = "Coming next"
                 )
 
                 FeatureTile(
-                    Modifier.weight(1f),
-                    Icons.Default.Tune,
-                    "Layout Studio",
-                    "Coming next"
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Tune,
+                    title = "Layout Studio",
+                    subtitle = "Design your keyboard",
+                    onClick = {
+                        showLayoutStudio = true
+                    }
                 )
             }
 
@@ -363,10 +382,12 @@ private fun FeatureTile(
     modifier: Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    onClick: () -> Unit = {}
 ) {
     Column(
         modifier
+            .clickable(onClick = onClick)
             .background(Panel, RoundedCornerShape(16.dp))
             .padding(13.dp),
 
