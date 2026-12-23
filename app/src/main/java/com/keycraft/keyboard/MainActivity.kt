@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.RowScopev
 
 private val Night = Color(0xFF080A14)
 private val Panel = Color(0xFF14182A)
@@ -139,7 +140,7 @@ private fun KeyboardPreview() {
 }
 
 @Composable
-private fun PreviewKey(label: String, weight: Float, accent: Boolean = false) {
+private fun RowScope.PreviewKey(label: String, weight: Float, accent: Boolean = false) {
     Box(Modifier.weight(weight).height(34.dp)
         .background(if (accent) Violet else Color(0xFF252B43), RoundedCornerShape(7.dp)),
         contentAlignment = Alignment.Center) {
