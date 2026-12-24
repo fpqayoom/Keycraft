@@ -66,6 +66,8 @@ class KeyCraftKeyboardView(
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
     private var repeatCount = 0
+    private var gestureRecognized = false
+    private var activeDirectionalOutput: String? = null
     private var toneGenerator: ToneGenerator? = null
     private var popupKey: Key? = null
     private var popupBounds: RectF? = null
@@ -120,6 +122,24 @@ class KeyCraftKeyboardView(
 
     private fun canRepeat(key: Key): Boolean =
         key.kind == "normal" || key.value == "space" || key.value == "backspace"
+
+    private fun startDirectionalRepeat(output: String) {
+        if (!swipeConfig.keyRepeatEnabled || !swipeConfig.directionalRepeatEnabled) return
+        cancelRepeat()
+        repeatCount = 0
+        val task = object : Runnable {
+            override fun run() {
+                if (pressedKey == null || !gestureRecognized ||
+                    activeDirectionalOutput != output) return
+                sendCharacter(output)
+                repeatCount++
+                invalidate()
+                repeatHandler.postDelayed(this, swipeConfig.repeatIntervalMs)
+            }
+        }
+        repeatRunnable = task
+        repeatHandler.postDelayed(task, swipeConfig.repeatStartDelayMs)
+    }
 
     private fun startRepeat(key: Key) {
         if (!swipeConfig.keyRepeatEnabled || !canRepeat(key)) return
@@ -208,6 +228,7 @@ class KeyCraftKeyboardView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        swipeConfig = SwipeTypingSettings.load(context)
         canvas.drawColor(bg.color)
 
         val density = resources.displayMetrics.density
@@ -271,7 +292,7 @@ class KeyCraftKeyboardView(
 
                 // Multi-action keys use a true 3x3 visual map:
                 // eight directional outputs around the tap character.
-                if (key.kind == "normal" && key.directionalOutputs.isNotEmpty()) {
+                if (swipeConfig.showDirectionalHints && key.kind == "normal" && key.directionalOutputs.isNotEmpty()) {
                     val directions = listOf(
                         listOf("up_left", "up", "up_right"),
                         listOf("left", "tap", "right"),
@@ -386,6 +407,8 @@ class KeyCraftKeyboardView(
                 downAt = android.os.SystemClock.uptimeMillis()
                 pressedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
                 repeatCount = 0
+                gestureRecognized = false
+                activeDirectionalOutput = null
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
                 pressedKey?.let(::startRepeat)
@@ -395,15 +418,25 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (key != null && key.kind == "normal" && repeatCount == 0) {
+                val key = pressedKey
+                if (key != null && key.kind == "normal" && !gestureRecognized) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    // A deliberate swipe cancels key-repeat so it remains a gesture,
-                    // not a held-key action.
                     if (swipeConfig.enabled && distance >= threshold) {
+                        // Once the finger moves into a directional zone, stop normal
+                        // key repeat and optionally repeat that direction until release.
                         cancelRepeat()
+                        gestureRecognized = true
+                        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
+                        activeDirectionalOutput = key.directionalOutputs[direction.storageKey]
+                            ?.takeIf { it.isNotEmpty() }
+                        activeDirectionalOutput?.let { output ->
+                            if (swipeConfig.directionalRepeatEnabled) {
+                                startDirectionalRepeat(output)
+                            }
+                        }
                         showPressPopup(null)
                         invalidate()
                     }
@@ -414,28 +447,30 @@ class KeyCraftKeyboardView(
             MotionEvent.ACTION_UP -> {
                 val key = pressedKey
                 val repeated = repeatCount > 0
+                val wasGesture = gestureRecognized
+                val repeatedDirection = activeDirectionalOutput
                 cancelRepeat()
                 pressedKey = null
+                gestureRecognized = false
+                activeDirectionalOutput = null
                 showPressPopup(null)
                 invalidate()
 
-                if (key != null && !repeated) {
+                if (key != null) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                    val elapsed = android.os.SystemClock.uptimeMillis() - downAt
                     val minDistance = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    val isSwipe = swipeConfig.enabled && key.kind == "normal" &&
-                        distance >= minDistance &&
-                        elapsed <= swipeConfig.maximumGestureDurationMs
-                    if (isSwipe) {
+                    val isSwipe = wasGesture || (swipeConfig.enabled &&
+                        key.kind == "normal" && distance >= minDistance)
+                    if (isSwipe && key.kind == "normal") {
                         val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        val output = key.directionalOutputs[direction.storageKey]
-                        if (!output.isNullOrEmpty()) {
-                            if (swipeConfig.hapticFeedback) {
-                                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
-                            sendCharacter(output, includeVibration = false)
+                        val output = repeatedDirection
+                            ?: key.directionalOutputs[direction.storageKey]?.takeIf { it.isNotEmpty() }
+                        if (output != null) {
+                            // A quick flick types once. A swipe-and-hold repeats until
+                            // ACTION_UP, without adding an extra character on release.
+                            if (!repeated) sendCharacter(output)
                             performClick()
                             return true
                         }
@@ -445,29 +480,31 @@ class KeyCraftKeyboardView(
                         }
                     }
 
-                    when (key.value) {
-                        "shift" -> {
-                            playKeyFeedback()
-                            shifted = !shifted
-                            invalidate()
+                    if (!repeated) {
+                        when (key.value) {
+                            "shift" -> {
+                                playKeyFeedback()
+                                shifted = !shifted
+                                invalidate()
+                            }
+                            "backspace" -> sendKey(key)
+                            "enter" -> {
+                                playKeyFeedback()
+                                dispatch(KeyboardAction.Enter)
+                            }
+                            "space" -> sendKey(key)
+                            "symbols" -> {
+                                playKeyFeedback()
+                                symbols = !symbols
+                                invalidate()
+                            }
+                            "switch_layout" -> {
+                                playKeyFeedback()
+                                dispatch(KeyboardAction.SwitchLayout)
+                                invalidate()
+                            }
+                            else -> sendKey(key)
                         }
-                        "backspace" -> sendKey(key)
-                        "enter" -> {
-                            playKeyFeedback()
-                            dispatch(KeyboardAction.Enter)
-                        }
-                        "space" -> sendKey(key)
-                        "symbols" -> {
-                            playKeyFeedback()
-                            symbols = !symbols
-                            invalidate()
-                        }
-                        "switch_layout" -> {
-                            playKeyFeedback()
-                            dispatch(KeyboardAction.SwitchLayout)
-                            invalidate()
-                        }
-                        else -> sendKey(key)
                     }
                 }
                 performClick()
@@ -478,6 +515,8 @@ class KeyCraftKeyboardView(
                 cancelRepeat()
                 pressedKey = null
                 repeatCount = 0
+                gestureRecognized = false
+                activeDirectionalOutput = null
                 showPressPopup(null)
                 invalidate()
                 return true
