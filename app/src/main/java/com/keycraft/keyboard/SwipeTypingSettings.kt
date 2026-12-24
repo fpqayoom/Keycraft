@@ -14,6 +14,8 @@ data class SwipeTypingConfig(
     val hapticFeedback: Boolean = true,
     val fallbackToTapWhenUnassigned: Boolean = true,
     val keyRepeatEnabled: Boolean = true,
+    val directionalRepeatEnabled: Boolean = true,
+    val showDirectionalHints: Boolean = true,
     val repeatStartDelayMs: Long = 420L,
     val repeatIntervalMs: Long = 55L,
     val keyPopupEnabled: Boolean = true,
@@ -31,6 +33,8 @@ object SwipeTypingSettings {
     private const val HAPTIC = "haptic_feedback"
     private const val FALLBACK = "fallback_to_tap"
     private const val REPEAT_ENABLED = "key_repeat_enabled"
+    private const val DIRECTIONAL_REPEAT = "directional_repeat_enabled"
+    private const val DIRECTIONAL_HINTS = "show_directional_hints"
     private const val REPEAT_DELAY = "repeat_start_delay_ms"
     private const val REPEAT_INTERVAL = "repeat_interval_ms"
     private const val POPUP = "key_popup_enabled"
@@ -48,6 +52,8 @@ object SwipeTypingSettings {
             hapticFeedback = p.getBoolean(HAPTIC, true),
             fallbackToTapWhenUnassigned = p.getBoolean(FALLBACK, true),
             keyRepeatEnabled = p.getBoolean(REPEAT_ENABLED, true),
+            directionalRepeatEnabled = p.getBoolean(DIRECTIONAL_REPEAT, true),
+            showDirectionalHints = p.getBoolean(DIRECTIONAL_HINTS, true),
             repeatStartDelayMs = p.getLong(REPEAT_DELAY, 420L).coerceIn(150L, 1200L),
             repeatIntervalMs = p.getLong(REPEAT_INTERVAL, 55L).coerceIn(25L, 250L),
             keyPopupEnabled = p.getBoolean(POPUP, true),
@@ -66,6 +72,8 @@ object SwipeTypingSettings {
             .putBoolean(HAPTIC, config.hapticFeedback)
             .putBoolean(FALLBACK, config.fallbackToTapWhenUnassigned)
             .putBoolean(REPEAT_ENABLED, config.keyRepeatEnabled)
+            .putBoolean(DIRECTIONAL_REPEAT, config.directionalRepeatEnabled)
+            .putBoolean(DIRECTIONAL_HINTS, config.showDirectionalHints)
             .putLong(REPEAT_DELAY, config.repeatStartDelayMs.coerceIn(150L, 1200L))
             .putLong(REPEAT_INTERVAL, config.repeatIntervalMs.coerceIn(25L, 250L))
             .putBoolean(POPUP, config.keyPopupEnabled)
