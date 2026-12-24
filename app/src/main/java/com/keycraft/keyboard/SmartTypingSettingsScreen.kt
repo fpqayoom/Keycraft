@@ -1,0 +1,137 @@
+package com.keycraft.keyboard
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun SmartTypingSettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(SmartTypingEngine.loadConfig(context)) }
+    var newWord by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf(SmartTypingEngine.personalWords(context)) }
+
+    fun update(transform: (SmartTypingConfig) -> SmartTypingConfig) {
+        config = transform(config)
+        SmartTypingEngine.saveConfig(context, config)
+    }
+
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF080A14)) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, null, tint = Color.White)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("SMART TYPING", color = Color.White, fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold)
+                    Text("Suggestions and on-device learning", color = Color(0xFF22D3EE),
+                        fontSize = 12.sp)
+                }
+                Icon(Icons.Default.AutoFixHigh, null, tint = Color(0xFF22D3EE))
+            }
+
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF151A2D), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("SMART FEATURES", color = Color(0xFF22D3EE), fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold)
+                SmartTypingSwitch("Word suggestions", "Show matching words above the keys",
+                    config.suggestionsEnabled) { update { c -> c.copy(suggestionsEnabled = it) } }
+                SmartTypingSwitch("Autocorrect", "Correct common typing mistakes when you press Space or punctuation",
+                    config.autocorrectEnabled) { update { c -> c.copy(autocorrectEnabled = it) } }
+                SmartTypingSwitch("Next-word prediction", "Suggest likely next words after a completed word",
+                    config.nextWordEnabled) { update { c -> c.copy(nextWordEnabled = it) } }
+                SmartTypingSwitch("Personal dictionary", "Include your saved words in suggestions",
+                    config.personalDictionaryEnabled) { update { c -> c.copy(personalDictionaryEnabled = it) } }
+            }
+
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF151A2D), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("MY DICTIONARY", color = Color(0xFF22D3EE), fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold)
+                Text("Add names, places or special words. KeyCraft keeps them on this device.",
+                    color = Color(0xFF9BA5C0), fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newWord,
+                        onValueChange = { newWord = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("Add a word") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFF8B5CF6),
+                            unfocusedBorderColor = Color(0xFF46506A)
+                        )
+                    )
+                    Button(onClick = {
+                        SmartTypingEngine.addWord(context, newWord)
+                        words = SmartTypingEngine.personalWords(context)
+                        newWord = ""
+                    }, enabled = newWord.trim().length >= 2) {
+                        Text("Add")
+                    }
+                }
+                if (words.isEmpty()) {
+                    Text("No personal words yet.", color = Color(0xFF7F8AA6), fontSize = 12.sp)
+                } else {
+                    words.forEach { word ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(word, color = Color.White, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                SmartTypingEngine.removeWord(context, word)
+                                words = SmartTypingEngine.personalWords(context)
+                            }) { Text("Remove", color = Color(0xFFFCA5A5)) }
+                        }
+                    }
+                }
+            }
+
+            Text("Smart typing works locally. Your typed text is not uploaded.",
+                color = Color(0xFF77819B), fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}
+
+@Composable
+private fun SmartTypingSwitch(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Color(0xFF929DB8), fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
