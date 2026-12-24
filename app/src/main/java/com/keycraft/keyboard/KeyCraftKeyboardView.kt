@@ -103,6 +103,8 @@ class KeyCraftKeyboardView(
         return rows
     }
 
+    fun refreshKeyboard() { invalidate() }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val desiredHeight = (resources.displayMetrics.density * 270).toInt()
