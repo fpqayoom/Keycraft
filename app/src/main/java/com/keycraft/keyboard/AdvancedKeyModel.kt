@@ -60,6 +60,19 @@ object AdvancedKeyStore {
         preferences(context).edit().remove(PREFIX + layout.id).apply()
     }
 
+    fun exportProfile(context: Context, layout: SavedKeyboardLayout): String =
+        encode(get(context, layout))
+
+    fun importProfile(
+        context: Context,
+        layoutId: String,
+        raw: String
+    ): EditableKeyboardLayout? {
+        val imported = decode(layoutId, raw) ?: return null
+        save(context, imported)
+        return imported
+    }
+
     private fun defaultFor(layout: SavedKeyboardLayout): EditableKeyboardLayout {
         val rows = when (layout.preset) {
             "Compact" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
