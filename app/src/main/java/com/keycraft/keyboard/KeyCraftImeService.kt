@@ -15,6 +15,7 @@ class KeyCraftImeService : InputMethodService() {
                     else connection.deleteSurroundingText(1, 0)
                 }
                 KeyboardAction.Enter -> connection.commitText("\n", 1)
+                KeyboardAction.SwitchLayout -> LayoutStore.activateNext(this)
             }
         }
     }
