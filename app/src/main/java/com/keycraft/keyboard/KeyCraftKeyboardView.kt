@@ -26,7 +26,8 @@ private data class Key(
     val kind: String = "normal",
     val gapBefore: Float = 0f,
     val heightScale: Float = 1f,
-    val directionalOutputs: Map<String, String> = emptyMap()
+    val directionalOutputs: Map<String, String> = emptyMap(),
+    val directionalEnabled: Boolean = true
 )
 
 class KeyCraftKeyboardView(
@@ -232,7 +233,8 @@ class KeyCraftKeyboardView(
                     weight = editable.width,
                     kind = if (editable.behavior == KeyBehavior.CHARACTER) "normal" else "special",
                     heightScale = editable.height,
-                    directionalOutputs = editable.directionalOutputs
+                    directionalOutputs = editable.directionalOutputs,
+                    directionalEnabled = editable.directionalEnabled
                 )
             }
         }.toMutableList()
@@ -335,7 +337,7 @@ class KeyCraftKeyboardView(
                 // Gboard-style permanent corner legends: the tap character stays
                 // centered while alternate actions are printed at fixed positions.
                 // This is drawn on every frame, not only while a key is pressed.
-                val hasCornerActions = key.kind == "normal" &&
+                val hasCornerActions = key.kind == "normal" && key.directionalEnabled &&
                     key.directionalOutputs.values.any { it.isNotBlank() }
 
                 if (hasCornerActions && swipeConfig.showDirectionalHints) {
@@ -498,7 +500,7 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (key != null && key.kind == "normal" && swipeConfig.enabled) {
+                if (key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -531,7 +533,7 @@ class KeyCraftKeyboardView(
 
                 // Handle a very quick flick even if Android did not deliver a MOVE
                 // event at the exact recognition threshold.
-                if (!wasGesture && key != null && key.kind == "normal" &&
+                if (!wasGesture && key != null && key.kind == "normal" && key.directionalEnabled &&
                     swipeConfig.enabled && elapsed <= swipeConfig.maximumGestureDurationMs
                 ) {
                     val dx = event.x - downX
