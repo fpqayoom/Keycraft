@@ -11,7 +11,15 @@ class KeyCraftImeService : InputMethodService() {
         return KeyCraftKeyboardView(this) { action ->
             val connection = currentInputConnection ?: return@KeyCraftKeyboardView
             when (action) {
-                is KeyboardAction.Commit -> connection.commitText(action.text, 1)
+                is KeyboardAction.Commit -> {
+                    // Character keys and directional swipes must never submit
+                    // Enter/newline. Only the dedicated Enter key may do that.
+                    val safeText = action.text
+                        .replace("\\r", "")
+                        .replace("\\n", "")
+                        .filter { !it.isISOControl() || it == '\\t' }
+                    if (safeText.isNotEmpty()) connection.commitText(safeText, 1)
+                }
                 KeyboardAction.Backspace -> {
                     val selected = connection.getSelectedText(0)
                     if (!selected.isNullOrEmpty()) connection.commitText("", 1)
