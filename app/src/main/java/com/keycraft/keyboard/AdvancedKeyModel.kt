@@ -28,6 +28,7 @@ data class EditableKey(
     val width: Float = 1f,
     val height: Float = 1f,
     val directionalOutputs: Map<String, String> = emptyMap(),
+    val directionalEnabled: Boolean = true,
     val locked: Boolean = false
 )
 
@@ -92,6 +93,7 @@ object AdvancedKeyStore {
                         .put("width", key.width)
                         .put("height", key.height)
                         .put("directions", JSONObject().apply { key.directionalOutputs.forEach { (direction, output) -> put(direction, output) } })
+                        .put("directionalEnabled", key.directionalEnabled)
                         .put("locked", key.locked)
                 )
             }
@@ -131,6 +133,7 @@ object AdvancedKeyStore {
                                             if (output.isNotBlank()) put(direction, output)
                                         } }
                                     } ?: emptyMap(),
+                                    directionalEnabled = item.optBoolean("directionalEnabled", true),
                                     locked = item.optBoolean("locked", false)
                                 )
                             )
