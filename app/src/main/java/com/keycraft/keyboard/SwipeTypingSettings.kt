@@ -14,6 +14,7 @@ data class SwipeTypingConfig(
     val hapticFeedback: Boolean = true,
     val fallbackToTapWhenUnassigned: Boolean = true,
     val keyRepeatEnabled: Boolean = true,
+    val repeatWhenPopupHidden: Boolean = true,
     val directionalRepeatEnabled: Boolean = true,
     val showDirectionalHints: Boolean = true,
     val repeatStartDelayMs: Long = 420L,
@@ -33,6 +34,7 @@ object SwipeTypingSettings {
     private const val HAPTIC = "haptic_feedback"
     private const val FALLBACK = "fallback_to_tap"
     private const val REPEAT_ENABLED = "key_repeat_enabled"
+    private const val REPEAT_WITHOUT_POPUP = "repeat_when_popup_hidden"
     private const val DIRECTIONAL_REPEAT = "directional_repeat_enabled"
     private const val DIRECTIONAL_HINTS = "show_directional_hints"
     private const val REPEAT_DELAY = "repeat_start_delay_ms"
@@ -52,6 +54,7 @@ object SwipeTypingSettings {
             hapticFeedback = p.getBoolean(HAPTIC, true),
             fallbackToTapWhenUnassigned = p.getBoolean(FALLBACK, true),
             keyRepeatEnabled = p.getBoolean(REPEAT_ENABLED, true),
+            repeatWhenPopupHidden = p.getBoolean(REPEAT_WITHOUT_POPUP, true),
             directionalRepeatEnabled = p.getBoolean(DIRECTIONAL_REPEAT, true),
             showDirectionalHints = p.getBoolean(DIRECTIONAL_HINTS, true),
             repeatStartDelayMs = p.getLong(REPEAT_DELAY, 420L).coerceIn(150L, 1200L),
@@ -72,6 +75,7 @@ object SwipeTypingSettings {
             .putBoolean(HAPTIC, config.hapticFeedback)
             .putBoolean(FALLBACK, config.fallbackToTapWhenUnassigned)
             .putBoolean(REPEAT_ENABLED, config.keyRepeatEnabled)
+            .putBoolean(REPEAT_WITHOUT_POPUP, config.repeatWhenPopupHidden)
             .putBoolean(DIRECTIONAL_REPEAT, config.directionalRepeatEnabled)
             .putBoolean(DIRECTIONAL_HINTS, config.showDirectionalHints)
             .putLong(REPEAT_DELAY, config.repeatStartDelayMs.coerceIn(150L, 1200L))
