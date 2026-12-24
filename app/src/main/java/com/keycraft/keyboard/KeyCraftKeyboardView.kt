@@ -12,6 +12,7 @@ sealed class KeyboardAction {
     data class Commit(val text: String) : KeyboardAction()
     data object Backspace : KeyboardAction()
     data object Enter : KeyboardAction()
+    data object SwitchLayout : KeyboardAction()
 }
 
 private data class Key(
