@@ -27,6 +27,7 @@ data class EditableKey(
     val behavior: KeyBehavior = KeyBehavior.CHARACTER,
     val width: Float = 1f,
     val height: Float = 1f,
+    val directionalOutputs: Map<String, String> = emptyMap(),
     val locked: Boolean = false
 )
 
@@ -90,6 +91,7 @@ object AdvancedKeyStore {
                         .put("behavior", key.behavior.wireValue)
                         .put("width", key.width)
                         .put("height", key.height)
+                        .put("directions", JSONObject().apply { key.directionalOutputs.forEach { (direction, output) -> put(direction, output) } })
                         .put("locked", key.locked)
                 )
             }
@@ -123,6 +125,12 @@ object AdvancedKeyStore {
                                     behavior = KeyBehavior.from(item.optString("behavior")),
                                     width = item.optDouble("width", 1.0).toFloat().coerceIn(0.6f, 2.5f),
                                     height = item.optDouble("height", 1.0).toFloat().coerceIn(0.7f, 1.4f),
+                                    directionalOutputs = item.optJSONObject("directions")?.let { directions ->
+                                        buildMap { directions.keys().forEach { direction ->
+                                            val output = directions.optString(direction).take(32)
+                                            if (output.isNotBlank()) put(direction, output)
+                                        } }
+                                    } ?: emptyMap(),
                                     locked = item.optBoolean("locked", false)
                                 )
                             )
