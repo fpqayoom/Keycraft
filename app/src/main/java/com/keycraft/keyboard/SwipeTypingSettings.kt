@@ -3,8 +3,8 @@ package com.keycraft.keyboard
 import android.content.Context
 
 /**
- * Persistent configuration for the 8-direction gesture engine.
- * Kept independent of the UI so a future Settings screen can edit it.
+ * Persistent preferences shared by the keyboard view and the Settings screen.
+ * Timing values are bounded to keep repeat and gesture handling predictable.
  */
 data class SwipeTypingConfig(
     val enabled: Boolean = true,
@@ -12,7 +12,14 @@ data class SwipeTypingConfig(
     val maximumGestureDurationMs: Long = 650L,
     val diagonalRatio: Float = 0.55f,
     val hapticFeedback: Boolean = true,
-    val fallbackToTapWhenUnassigned: Boolean = true
+    val fallbackToTapWhenUnassigned: Boolean = true,
+    val keyRepeatEnabled: Boolean = true,
+    val repeatStartDelayMs: Long = 420L,
+    val repeatIntervalMs: Long = 55L,
+    val keyPopupEnabled: Boolean = true,
+    val keySoundEnabled: Boolean = false,
+    val keySoundVolume: Int = 45,
+    val vibrationEnabled: Boolean = true
 )
 
 object SwipeTypingSettings {
@@ -23,6 +30,13 @@ object SwipeTypingSettings {
     private const val DIAGONAL = "diagonal_ratio"
     private const val HAPTIC = "haptic_feedback"
     private const val FALLBACK = "fallback_to_tap"
+    private const val REPEAT_ENABLED = "key_repeat_enabled"
+    private const val REPEAT_DELAY = "repeat_start_delay_ms"
+    private const val REPEAT_INTERVAL = "repeat_interval_ms"
+    private const val POPUP = "key_popup_enabled"
+    private const val SOUND = "key_sound_enabled"
+    private const val SOUND_VOLUME = "key_sound_volume"
+    private const val VIBRATION = "vibration_enabled"
 
     fun load(context: Context): SwipeTypingConfig {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -32,7 +46,14 @@ object SwipeTypingSettings {
             maximumGestureDurationMs = p.getLong(DURATION, 650L).coerceIn(150L, 2000L),
             diagonalRatio = p.getFloat(DIAGONAL, 0.55f).coerceIn(0.25f, 0.9f),
             hapticFeedback = p.getBoolean(HAPTIC, true),
-            fallbackToTapWhenUnassigned = p.getBoolean(FALLBACK, true)
+            fallbackToTapWhenUnassigned = p.getBoolean(FALLBACK, true),
+            keyRepeatEnabled = p.getBoolean(REPEAT_ENABLED, true),
+            repeatStartDelayMs = p.getLong(REPEAT_DELAY, 420L).coerceIn(150L, 1200L),
+            repeatIntervalMs = p.getLong(REPEAT_INTERVAL, 55L).coerceIn(25L, 250L),
+            keyPopupEnabled = p.getBoolean(POPUP, true),
+            keySoundEnabled = p.getBoolean(SOUND, false),
+            keySoundVolume = p.getInt(SOUND_VOLUME, 45).coerceIn(0, 100),
+            vibrationEnabled = p.getBoolean(VIBRATION, true)
         )
     }
 
@@ -44,6 +65,13 @@ object SwipeTypingSettings {
             .putFloat(DIAGONAL, config.diagonalRatio.coerceIn(0.25f, 0.9f))
             .putBoolean(HAPTIC, config.hapticFeedback)
             .putBoolean(FALLBACK, config.fallbackToTapWhenUnassigned)
+            .putBoolean(REPEAT_ENABLED, config.keyRepeatEnabled)
+            .putLong(REPEAT_DELAY, config.repeatStartDelayMs.coerceIn(150L, 1200L))
+            .putLong(REPEAT_INTERVAL, config.repeatIntervalMs.coerceIn(25L, 250L))
+            .putBoolean(POPUP, config.keyPopupEnabled)
+            .putBoolean(SOUND, config.keySoundEnabled)
+            .putInt(SOUND_VOLUME, config.keySoundVolume.coerceIn(0, 100))
+            .putBoolean(VIBRATION, config.vibrationEnabled)
             .apply()
     }
 
