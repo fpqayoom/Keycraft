@@ -84,7 +84,7 @@ class KeyCraftKeyboardView(
         if (swipeConfig.keySoundEnabled) {
             toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 35)
         }
-        if (swipeConfig.vibrationEnabled || swipeConfig.hapticFeedback) {
+        if (swipeConfig.vibrationEnabled) {
             performHapticFeedback(
                 android.view.HapticFeedbackConstants.KEYBOARD_TAP
             )
