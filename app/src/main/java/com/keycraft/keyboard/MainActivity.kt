@@ -77,6 +77,7 @@ private fun KeyCraftHome(
     var showLayoutStudio by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
+    var showSmartTyping by remember { mutableStateOf(false) }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
@@ -85,6 +86,11 @@ private fun KeyCraftHome(
 
     if (showThemeStudio) {
         ThemeStudioScreen(onBack = { showThemeStudio = false })
+        return
+    }
+
+    if (showSmartTyping) {
+        SmartTypingSettingsScreen(onBack = { showSmartTyping = false })
         return
     }
 
@@ -223,6 +229,14 @@ private fun KeyCraftHome(
                     onClick = { showKeyboardSettings = true }
                 )
             }
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Keyboard,
+                title = "Smart Typing",
+                subtitle = "Suggestions, autocorrect & personal dictionary",
+                onClick = { showSmartTyping = true }
+            )
 
             Spacer(Modifier.weight(1f))
 
