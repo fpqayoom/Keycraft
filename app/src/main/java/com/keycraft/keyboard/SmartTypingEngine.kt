@@ -121,11 +121,12 @@ object SmartTypingEngine {
         if (!loadConfig(context).spellingCheckEnabled) return emptyList()
         val clean = word.trim().lowercase()
         if (clean.length < 3 || clean in dictionary || loadWords(context).any { it.equals(clean, true) }) return emptyList()
+        val maxDistance = if (clean.length <= 5) 1 else 2
         val candidates = (dictionary + loadWords(context)).distinct()
             .asSequence()
-            .filter { kotlin.math.abs(it.length - clean.length) <= if (clean.length <= 5) 1 else 2 }
-            .map { it to editDistance(clean, it, 2) }
-            .filter { (_, distance) -> distance in 1..if (clean.length <= 5) 1 else 2 }
+            .filter { kotlin.math.abs(it.length - clean.length) <= maxDistance }
+            .map { it to editDistance(clean, it, maxDistance) }
+            .filter { (_, distance) -> distance in 1..maxDistance }
             .sortedWith(compareBy<Pair<String, Int>> { it.second }.thenBy { kotlin.math.abs(it.first.length - clean.length) })
             .take(limit).map { it.first }.toList()
         return candidates
