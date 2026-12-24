@@ -62,8 +62,40 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
                     config.autocorrectEnabled) { update { c -> c.copy(autocorrectEnabled = it) } }
                 SmartTypingSwitch("Next-word prediction", "Suggest likely next words after a completed word",
                     config.nextWordEnabled) { update { c -> c.copy(nextWordEnabled = it) } }
-                SmartTypingSwitch("Personal dictionary", "Include your saved words in suggestions",
+                SmartTypingSwitch("Personal dictionary", "Include your saved words and protect them from autocorrect",
                     config.personalDictionaryEnabled) { update { c -> c.copy(personalDictionaryEnabled = it) } }
+                SmartTypingSwitch("Word completion", "Complete the word you are currently typing",
+                    config.wordCompletionEnabled) { update { c -> c.copy(wordCompletionEnabled = it) } }
+                SmartTypingSwitch("Spelling check", "Find likely spelling mistakes and show correction choices",
+                    config.spellingCheckEnabled) { update { c -> c.copy(spellingCheckEnabled = it) } }
+            }
+
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF151A2D), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("AUTOCORRECT STRENGTH", color = Color(0xFF22D3EE), fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold)
+                Text("Choose how readily KeyCraft changes a word when you finish typing it.",
+                    color = Color(0xFF9BA5C0), fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    AutocorrectMode.values().forEach { mode ->
+                        FilterChip(
+                            selected = config.autocorrectMode == mode,
+                            onClick = { update { it.copy(autocorrectMode = mode) } },
+                            label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                Text(
+                    when (config.autocorrectMode) {
+                        AutocorrectMode.CONSERVATIVE -> "Only clear, common mistakes are corrected."
+                        AutocorrectMode.BALANCED -> "Corrects common mistakes and only unambiguous spelling matches."
+                        AutocorrectMode.AGGRESSIVE -> "Uses the closest dictionary match more readily. Review suggestions if a word looks unusual."
+                    },
+                    color = Color(0xFF929DB8), fontSize = 11.sp
+                )
             }
 
             Column(
