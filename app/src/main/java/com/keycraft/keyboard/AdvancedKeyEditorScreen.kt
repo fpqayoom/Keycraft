@@ -401,7 +401,7 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-                    Text("Swipe a physical key in one of eight directions to type its assigned value.",
+                    Text("Assign text or commands to each direction. Commands can insert a space, delete, enter, change shift/symbols, or switch layout.",
                         color = Color(0xFFADB5CA), fontSize = 11.sp)
                     Text("8-WAY SWIPE OUTPUTS", color = EditorCyan,
                         fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -417,24 +417,68 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         "down" to "↓ Down",
                         "down_right" to "↘ Down-right"
                     ).forEach { (direction, title) ->
-                        OutlinedTextField(
-                            value = selectedKey.directionalOutputs[direction].orEmpty(),
-                            onValueChange = { value ->
-                                replaceSelected { key ->
-                                    key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
-                                        if (value.isBlank()) remove(direction) else put(direction, value.take(32))
-                                    })
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(title) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                focusedBorderColor = EditorPurple, unfocusedBorderColor = Color(0xFF414761),
-                                focusedLabelColor = EditorCyan, unfocusedLabelColor = Color.Gray
-                            )
+                        val assigned = selectedKey.directionalOutputs[direction].orEmpty()
+                        val commandNames = listOf(
+                            "Text character" to "",
+                            "Space" to "@space",
+                            "Backspace" to "@backspace",
+                            "Enter" to "@enter",
+                            "Shift" to "@shift",
+                            "Symbols layer" to "@symbols",
+                            "Next keyboard layout" to "@switch_layout"
                         )
+                        var actionMenuExpanded by remember(selectedKey.id, direction) {
+                            mutableStateOf(false)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box {
+                                OutlinedButton(
+                                    onClick = { actionMenuExpanded = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("$title action: " + (commandNames.firstOrNull { it.second == assigned }?.first
+                                        ?: if (assigned.isBlank()) "Not assigned" else "Text: $assigned"))
+                                }
+                                DropdownMenu(
+                                    expanded = actionMenuExpanded,
+                                    onDismissRequest = { actionMenuExpanded = false }
+                                ) {
+                                    commandNames.forEach { (name, token) ->
+                                        DropdownMenuItem(
+                                            text = { Text(name) },
+                                            onClick = {
+                                                actionMenuExpanded = false
+                                                replaceSelected { key ->
+                                                    key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
+                                                        if (token.isBlank()) remove(direction) else put(direction, token)
+                                                    })
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            if (!assigned.startsWith("@")) {
+                                OutlinedTextField(
+                                    value = assigned,
+                                    onValueChange = { value ->
+                                        replaceSelected { key ->
+                                            key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
+                                                if (value.isBlank()) remove(direction) else put(direction, value.take(32))
+                                            })
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("$title character or text") },
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                        focusedBorderColor = EditorPurple, unfocusedBorderColor = Color(0xFF414761),
+                                        focusedLabelColor = EditorCyan, unfocusedLabelColor = Color.Gray
+                                    )
+                                )
+                            }
+                        }
                     }
 
                     OutlinedButton(
