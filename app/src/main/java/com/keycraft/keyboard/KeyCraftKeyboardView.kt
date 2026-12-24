@@ -181,6 +181,32 @@ class KeyCraftKeyboardView(
                 val baseline = rect.centerY() -
                     (paint.ascent() + paint.descent()) / 2
                 canvas.drawText(label, rect.centerX(), baseline, paint)
+
+                // Show configured directional outputs around the tap character.
+                if (key.directionalOutputs.isNotEmpty()) {
+                    val positions = mapOf(
+                        "up_left" to (0.24f to 0.25f), "up" to (0.50f to 0.20f),
+                        "up_right" to (0.76f to 0.25f), "left" to (0.18f to 0.50f),
+                        "right" to (0.82f to 0.50f), "down_left" to (0.24f to 0.75f),
+                        "down" to (0.50f to 0.80f), "down_right" to (0.76f to 0.75f)
+                    )
+                    val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0xFFBFC8E5.toInt()
+                        textAlign = Paint.Align.CENTER
+                        textSize = 11f * density
+                    }
+                    positions.forEach { (direction, point) ->
+                        val output = key.directionalOutputs[direction]
+                        if (!output.isNullOrBlank()) {
+                            canvas.drawText(
+                                output.take(3),
+                                rect.left + rect.width() * point.first,
+                                rect.top + rect.height() * point.second + hintPaint.textSize * 0.35f,
+                                hintPaint
+                            )
+                        }
+                    }
+                }
                 boxes += rect to key
                 x += w + gap
             }
