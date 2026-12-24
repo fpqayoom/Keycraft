@@ -17,6 +17,10 @@ sealed class KeyboardAction {
     data object Backspace : KeyboardAction()
     data object Enter : KeyboardAction()
     data object SwitchLayout : KeyboardAction()
+    data object Tab : KeyboardAction()
+    data object SelectAll : KeyboardAction()
+    data object Copy : KeyboardAction()
+    data object Paste : KeyboardAction()
 }
 
 private data class Key(
@@ -133,12 +137,16 @@ class KeyCraftKeyboardView(
                 dispatch(KeyboardAction.SwitchLayout)
                 invalidate()
             }
+            "@tab" -> { playKeyFeedback(); dispatch(KeyboardAction.Tab) }
+            "@select_all" -> { playKeyFeedback(); dispatch(KeyboardAction.SelectAll) }
+            "@copy" -> { playKeyFeedback(); dispatch(KeyboardAction.Copy) }
+            "@paste" -> { playKeyFeedback(); dispatch(KeyboardAction.Paste) }
             else -> sendCharacter(if (shifted) action.uppercase() else action)
         }
     }
 
     private fun canRepeatDirectionalAction(action: String): Boolean =
-        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout")
+        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
         when (key.value) {
@@ -163,6 +171,12 @@ class KeyCraftKeyboardView(
     private fun canRepeat(key: Key): Boolean =
         key.kind == "normal" || key.value == "space" || key.value == "backspace"
 
+    private fun directionalRepeatInterval(output: String): Long = when (output) {
+        "@space" -> swipeConfig.spaceRepeatIntervalMs
+        "@backspace" -> swipeConfig.backspaceRepeatIntervalMs
+        else -> swipeConfig.repeatIntervalMs
+    }
+
     private fun startDirectionalRepeat(output: String) {
         if (!swipeConfig.keyRepeatEnabled || !swipeConfig.directionalRepeatEnabled) return
         if (!swipeConfig.keyPopupEnabled && !swipeConfig.repeatWhenPopupHidden) return
@@ -175,7 +189,7 @@ class KeyCraftKeyboardView(
                 performDirectionalAction(output)
                 repeatCount++
                 invalidate()
-                repeatHandler.postDelayed(this, swipeConfig.repeatIntervalMs)
+                repeatHandler.postDelayed(this, directionalRepeatInterval(output))
             }
         }
         repeatRunnable = task
@@ -383,6 +397,10 @@ class KeyCraftKeyboardView(
                                 "@shift" -> "⇧"
                                 "@symbols" -> "☷"
                                 "@switch_layout" -> "⇄"
+                                "@tab" -> "⇥"
+                                "@select_all" -> "ALL"
+                                "@copy" -> "COPY"
+                                "@paste" -> "PASTE"
                                 else -> output.take(3)
                             }
                             canvas.drawText(legend, position.first, position.second, cornerPaint)
