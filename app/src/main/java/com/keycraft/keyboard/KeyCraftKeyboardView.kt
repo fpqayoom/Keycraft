@@ -68,6 +68,7 @@ class KeyCraftKeyboardView(
     private var repeatCount = 0
     private var gestureRecognized = false
     private var activeDirectionalOutput: String? = null
+    private var activeDirection: SwipeDirection? = null
     private var toneGenerator: ToneGenerator? = null
     private var popupKey: Key? = null
     private var popupBounds: RectF? = null
@@ -412,6 +413,29 @@ class KeyCraftKeyboardView(
         }
     }
 
+    private fun resolveDirectionalOutput(key: Key, dx: Float, dy: Float): Pair<SwipeDirection, String?> {
+        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
+        val output = key.directionalOutputs[direction.storageKey]
+            ?.takeIf { it.isNotBlank() && it.none(Char::isISOControl) }
+        return direction to output
+    }
+
+    private fun activateDirectionalOutput(key: Key, direction: SwipeDirection, output: String?) {
+        val changed = direction != activeDirection || output != activeDirectionalOutput
+        if (!changed) return
+
+        cancelRepeat()
+        activeDirection = direction
+        activeDirectionalOutput = output
+        repeatCount = 0
+
+        if (output != null && swipeConfig.directionalRepeatEnabled) {
+            startDirectionalRepeat(output)
+        }
+        showPressPopup(null)
+        invalidate()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -421,7 +445,9 @@ class KeyCraftKeyboardView(
                 pressedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
                 repeatCount = 0
                 gestureRecognized = false
+                activeDirection = null
                 activeDirectionalOutput = null
+                activeDirection = null
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
                 pressedKey?.let(::startRepeat)
@@ -431,26 +457,25 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (key != null && key.kind == "normal" && !gestureRecognized) {
+                if (key != null && key.kind == "normal" && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    if (swipeConfig.enabled && distance >= threshold) {
-                        // Once the finger moves into a directional zone, stop normal
-                        // key repeat and optionally repeat that direction until release.
-                        cancelRepeat()
+                    val elapsed = android.os.SystemClock.uptimeMillis() - downAt
+
+                    // A swipe must begin within the configured recognition window.
+                    // Once recognized, the finger may remain down for continuous repeat.
+                    if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
+                        distance >= threshold
+                    ) {
                         gestureRecognized = true
-                        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        activeDirectionalOutput = key.directionalOutputs[direction.storageKey]
-                            ?.takeIf { it.isNotEmpty() }
-                        activeDirectionalOutput?.let { output ->
-                            if (swipeConfig.directionalRepeatEnabled) {
-                                startDirectionalRepeat(output)
-                            }
-                        }
-                        showPressPopup(null)
-                        invalidate()
+                        cancelRepeat()
+                    }
+
+                    if (gestureRecognized) {
+                        val (direction, output) = resolveDirectionalOutput(key, dx, dy)
+                        activateDirectionalOutput(key, direction, output)
                     }
                 }
                 return true
@@ -458,38 +483,51 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_UP -> {
                 val key = pressedKey
+                val now = android.os.SystemClock.uptimeMillis()
+                val elapsed = now - downAt
                 val repeated = repeatCount > 0
                 val wasGesture = gestureRecognized
-                val repeatedDirection = activeDirectionalOutput
+                val repeatedDirectionOutput = activeDirectionalOutput
+
+                // Handle a very quick flick even if Android did not deliver a MOVE
+                // event at the exact recognition threshold.
+                if (!wasGesture && key != null && key.kind == "normal" &&
+                    swipeConfig.enabled && elapsed <= swipeConfig.maximumGestureDurationMs
+                ) {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
+                    if (distance >= threshold) {
+                        gestureRecognized = true
+                        val (direction, output) = resolveDirectionalOutput(key, dx, dy)
+                        activeDirection = direction
+                        activeDirectionalOutput = output
+                    }
+                }
+
+                val finalGesture = gestureRecognized
+                val finalOutput = activeDirectionalOutput
                 cancelRepeat()
                 pressedKey = null
                 gestureRecognized = false
+                activeDirection = null
                 activeDirectionalOutput = null
+                activeDirection = null
                 showPressPopup(null)
                 invalidate()
 
                 if (key != null) {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                    val minDistance = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    val isSwipe = wasGesture || (swipeConfig.enabled &&
-                        key.kind == "normal" && distance >= minDistance)
-                    if (isSwipe && key.kind == "normal") {
-                        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        val output = repeatedDirection
-                            ?: key.directionalOutputs[direction.storageKey]?.takeIf { it.isNotEmpty() }
+                    if (finalGesture && key.kind == "normal") {
+                        val output = finalOutput ?: repeatedDirectionOutput
                         if (output != null) {
-                            // A quick flick types once. A swipe-and-hold repeats until
-                            // ACTION_UP, without adding an extra character on release.
+                            // Flick = one character. Swipe-and-hold = repeats until release.
                             if (!repeated) sendCharacter(output)
-                            performClick()
-                            return true
+                        } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated) {
+                            sendKey(key)
                         }
-                        if (!swipeConfig.fallbackToTapWhenUnassigned) {
-                            performClick()
-                            return true
-                        }
+                        performClick()
+                        return true
                     }
 
                     if (!repeated) {
@@ -528,6 +566,7 @@ class KeyCraftKeyboardView(
                 pressedKey = null
                 repeatCount = 0
                 gestureRecognized = false
+                activeDirection = null
                 activeDirectionalOutput = null
                 showPressPopup(null)
                 invalidate()
