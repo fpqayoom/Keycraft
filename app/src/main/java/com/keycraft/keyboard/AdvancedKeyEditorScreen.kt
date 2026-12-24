@@ -363,6 +363,40 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         }) { Icon(Icons.Default.Add, "Taller", tint = EditorCyan) }
                     }
 
+                    Text("8-WAY SWIPE OUTPUTS", color = EditorCyan,
+                        fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text("Leave a direction empty to use the built-in example mapping.",
+                        color = Color(0xFFADB5CA), fontSize = 11.sp)
+                    listOf(
+                        "up_left" to "↖ Up-left",
+                        "up" to "↑ Up",
+                        "up_right" to "↗ Up-right",
+                        "left" to "← Left",
+                        "right" to "→ Right",
+                        "down_left" to "↙ Down-left",
+                        "down" to "↓ Down",
+                        "down_right" to "↘ Down-right"
+                    ).forEach { (direction, title) ->
+                        OutlinedTextField(
+                            value = selectedKey.directionalOutputs[direction].orEmpty(),
+                            onValueChange = { value ->
+                                replaceSelected { key ->
+                                    key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
+                                        if (value.isBlank()) remove(direction) else put(direction, value.take(32))
+                                    })
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(title) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = EditorPurple, unfocusedBorderColor = Color(0xFF414761),
+                                focusedLabelColor = EditorCyan, unfocusedLabelColor = Color.Gray
+                            )
+                        )
+                    }
+
                     OutlinedButton(
                         onClick = {
                             if (selectedKey.locked) {
