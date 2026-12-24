@@ -76,9 +76,15 @@ private fun KeyCraftHome(
 
     var showLayoutStudio by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
+    var showThemeStudio by remember { mutableStateOf(false) }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
+        return
+    }
+
+    if (showThemeStudio) {
+        ThemeStudioScreen(onBack = { showThemeStudio = false })
         return
     }
 
@@ -198,7 +204,8 @@ private fun KeyCraftHome(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.Palette,
                     title = "Theme Studio",
-                    subtitle = "Coming next"
+                    subtitle = "Customize keyboard",
+                    onClick = { showThemeStudio = true }
                 )
 
                 FeatureTile(
