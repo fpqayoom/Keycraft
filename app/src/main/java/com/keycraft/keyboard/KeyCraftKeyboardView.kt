@@ -293,39 +293,49 @@ class KeyCraftKeyboardView(
                     shifted
                 ) key.value.uppercase() else key.label
 
-                // Multi-action keys use a true 3x3 visual map:
-                // eight directional outputs around the tap character.
-                if (swipeConfig.showDirectionalHints && key.kind == "normal" && key.directionalOutputs.isNotEmpty()) {
-                    val directions = listOf(
-                        listOf("up_left", "up", "up_right"),
-                        listOf("left", "tap", "right"),
-                        listOf("down_left", "down", "down_right")
-                    )
-                    val cellW = rect.width() / 3f
-                    val cellH = rect.height() / 3f
-                    val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0xFFDCE4FF.toInt()
-                        textAlign = Paint.Align.CENTER
-                        textSize = (10f * density).coerceAtLeast(8f)
-                    }
+                // Gboard-style permanent corner legends: the tap character stays
+                // centered while alternate actions are printed at fixed positions.
+                // This is drawn on every frame, not only while a key is pressed.
+                val hasCornerActions = key.kind == "normal" &&
+                    key.directionalOutputs.values.any { it.isNotBlank() }
+
+                if (hasCornerActions && swipeConfig.showDirectionalHints) {
                     val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = 0xFFFFFFFF.toInt()
                         textAlign = Paint.Align.CENTER
-                        textSize = (18f * density).coerceAtLeast(13f)
-                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        textSize = (22f * density).coerceAtLeast(16f)
+                        typeface = android.graphics.Typeface.DEFAULT
                     }
-                    directions.forEachIndexed { gridY, line ->
-                        line.forEachIndexed { gridX, direction ->
-                            val output = if (direction == "tap") label
-                                else key.directionalOutputs[direction].orEmpty()
-                            if (output.isNotBlank()) {
-                                val cx = rect.left + cellW * (gridX + 0.5f)
-                                val cy = rect.top + cellH * (gridY + 0.5f)
-                                val paint = if (direction == "tap") centerPaint else hintPaint
-                                val shown = output.take(if (direction == "tap") 2 else 4)
-                                val baseline = cy - (paint.ascent() + paint.descent()) / 2f
-                                canvas.drawText(shown, cx, baseline, paint)
-                            }
+                    val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0xFFD7DCE8.toInt()
+                        textAlign = Paint.Align.CENTER
+                        textSize = (12f * density).coerceAtLeast(9f)
+                        typeface = android.graphics.Typeface.DEFAULT
+                    }
+
+                    val centerLabel = if (
+                        key.value.length == 1 && key.value[0].isLetter() && shifted
+                    ) key.value.uppercase() else key.label
+                    val centerBaseline = rect.centerY() -
+                        (centerPaint.ascent() + centerPaint.descent()) / 2f
+                    canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
+
+                    val insetX = 9f * density
+                    val insetY = 7f * density
+                    val positions = mapOf(
+                        "up_left" to (rect.left + insetX to rect.top + insetY - cornerPaint.ascent()),
+                        "up" to (rect.centerX() to rect.top + insetY - cornerPaint.ascent()),
+                        "up_right" to (rect.right - insetX to rect.top + insetY - cornerPaint.ascent()),
+                        "left" to (rect.left + insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
+                        "right" to (rect.right - insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
+                        "down_left" to (rect.left + insetX to rect.bottom - insetY - cornerPaint.descent()),
+                        "down" to (rect.centerX() to rect.bottom - insetY - cornerPaint.descent()),
+                        "down_right" to (rect.right - insetX to rect.bottom - insetY - cornerPaint.descent())
+                    )
+                    positions.forEach { (direction, position) ->
+                        val output = key.directionalOutputs[direction].orEmpty()
+                        if (output.isNotBlank()) {
+                            canvas.drawText(output.take(3), position.first, position.second, cornerPaint)
                         }
                     }
                 } else {
