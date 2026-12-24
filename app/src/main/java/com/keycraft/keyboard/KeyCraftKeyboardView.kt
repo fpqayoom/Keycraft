@@ -432,6 +432,9 @@ class KeyCraftKeyboardView(
                         val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
                         val output = key.directionalOutputs[direction.storageKey]
                         if (!output.isNullOrEmpty()) {
+                            if (swipeConfig.hapticFeedback) {
+                                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            }
                             sendCharacter(output)
                             performClick()
                             return true
