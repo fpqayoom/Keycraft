@@ -101,6 +101,44 @@ class KeyCraftKeyboardView(
         }
     }
 
+    /**
+     * Direction assignments support ordinary text plus built-in commands.
+     * The action tokens are stored in the existing layout JSON, so older
+     * layouts remain compatible and no migration is required.
+     */
+    private fun performDirectionalAction(action: String) {
+        when (action) {
+            "@space" -> sendCharacter(" ")
+            "@backspace" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.Backspace)
+            }
+            "@enter" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.Enter)
+            }
+            "@shift" -> {
+                playKeyFeedback()
+                shifted = !shifted
+                invalidate()
+            }
+            "@symbols" -> {
+                playKeyFeedback()
+                symbols = !symbols
+                invalidate()
+            }
+            "@switch_layout" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.SwitchLayout)
+                invalidate()
+            }
+            else -> sendCharacter(if (shifted) action.uppercase() else action)
+        }
+    }
+
+    private fun canRepeatDirectionalAction(action: String): Boolean =
+        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout")
+
     private fun sendKey(key: Key) {
         when (key.value) {
             "backspace" -> {
@@ -133,7 +171,7 @@ class KeyCraftKeyboardView(
             override fun run() {
                 if (pressedKey == null || !gestureRecognized ||
                     activeDirectionalOutput != output) return
-                sendCharacter(output)
+                performDirectionalAction(output)
                 repeatCount++
                 invalidate()
                 repeatHandler.postDelayed(this, swipeConfig.repeatIntervalMs)
@@ -416,7 +454,7 @@ class KeyCraftKeyboardView(
     private fun resolveDirectionalOutput(key: Key, dx: Float, dy: Float): Pair<SwipeDirection, String?> {
         val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
         val output = key.directionalOutputs[direction.storageKey]
-            ?.takeIf { it.isNotBlank() && it.none(Char::isISOControl) }
+            ?.takeIf { it.isNotBlank() && (it.startsWith("@") || it.none { ch -> ch.isISOControl() }) }
         return direction to output
     }
 
@@ -432,7 +470,7 @@ class KeyCraftKeyboardView(
             performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         }
 
-        if (output != null && swipeConfig.directionalRepeatEnabled) {
+        if (output != null && swipeConfig.directionalRepeatEnabled && canRepeatDirectionalAction(output)) {
             startDirectionalRepeat(output)
         }
         showPressPopup(null)
@@ -524,7 +562,7 @@ class KeyCraftKeyboardView(
                         val output = finalOutput
                         if (output != null) {
                             // Flick = one character. Swipe-and-hold = repeats until release.
-                            if (!repeated) sendCharacter(output)
+                            if (!repeated) performDirectionalAction(output)
                         } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated) {
                             sendKey(key)
                         }
