@@ -75,21 +75,9 @@ private fun KeyCraftHome(
 ) {
 
     var showLayoutStudio by remember { mutableStateOf(false) }
-    var showAdvancedEditor by remember { mutableStateOf(false) }
-
-    if (showAdvancedEditor) {
-        AdvancedKeyEditorScreen(onBack = { showAdvancedEditor = false })
-        return
-    }
 
     if (showLayoutStudio) {
-        LayoutStudioScreen(
-            onBack = { showLayoutStudio = false },
-            onAdvancedEdit = {
-                showLayoutStudio = false
-                showAdvancedEditor = true
-            }
-        )
+        AdvancedKeyEditorScreen(onBack = { showLayoutStudio = false })
         return
     }
 
