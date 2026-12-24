@@ -20,7 +20,8 @@ private data class Key(
     val value: String,
     val weight: Float = 1f,
     val kind: String = "normal",
-    val gapBefore: Float = 0f
+    val gapBefore: Float = 0f,
+    val heightScale: Float = 1f
 )
 
 class KeyCraftKeyboardView(
@@ -61,7 +62,7 @@ class KeyCraftKeyboardView(
     private fun letterRows(): List<List<Key>> {
         val layout = LayoutStore.getActive(context)
         activePreset = layout.preset
-        return AdvancedKeyStore.get(context, layout).rows.map { row ->
+        val rows = AdvancedKeyStore.get(context, layout).rows.map { row ->
             row.map { editable ->
                 val actionValue = when (editable.behavior) {
                     KeyBehavior.CHARACTER -> editable.output
@@ -76,10 +77,23 @@ class KeyCraftKeyboardView(
                     label = editable.label,
                     value = actionValue,
                     weight = editable.width,
-                    kind = if (editable.behavior == KeyBehavior.CHARACTER) "normal" else "special"
+                    kind = if (editable.behavior == KeyBehavior.CHARACTER) "normal" else "special",
+                    heightScale = editable.height
                 )
             }
+        }.toMutableList()
+
+        if (rows.isNotEmpty()) {
+            val last = rows.last().toMutableList()
+            if (rows.flatten().none { it.value == "shift" }) {
+                last.add(0, Key("⇧", "shift", 1.2f, "special"))
+            }
+            if (rows.flatten().none { it.value == "backspace" }) {
+                last.add(Key("⌫", "backspace", 1.2f, "special"))
+            }
+            rows[rows.lastIndex] = last
         }
+        return rows
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -128,8 +142,14 @@ class KeyCraftKeyboardView(
             keys.forEach { key ->
                 x += key.gapBefore * density
                 val w = available * key.weight / totalWeight
-                val rect = RectF(x, top + rowIndex * (rowHeight + gap),
-                    x + w, top + rowIndex * (rowHeight + gap) + rowHeight)
+                val rowTop = top + rowIndex * (rowHeight + gap)
+                val keyHeight = rowHeight * key.heightScale.coerceIn(0.7f, 1.4f)
+                val rect = RectF(
+                    x,
+                    rowTop + (rowHeight - keyHeight) / 2f,
+                    x + w,
+                    rowTop + (rowHeight + keyHeight) / 2f
+                )
 
                 val accent = key.value in listOf(
                     "enter", "shift", "backspace", "symbols"
@@ -221,7 +241,10 @@ class KeyCraftKeyboardView(
                             invalidate()
                         }
 
-                        "switch_layout" -> dispatch(KeyboardAction.SwitchLayout)
+                        "switch_layout" -> {
+                            dispatch(KeyboardAction.SwitchLayout)
+                            invalidate()
+                        }
 
                         else -> {
                             val value = if (shifted) {
