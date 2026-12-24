@@ -125,6 +125,7 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                             val isSelected = key.id == selectedId
                             Column(
                                 Modifier.width((48 * key.width).dp)
+                                    .height((43 * key.height).dp)
                                     .background(
                                         if (isSelected) EditorPurple else EditorKeyColor,
                                         RoundedCornerShape(9.dp)
@@ -203,6 +204,22 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                                 replaceSelected { it.copy(width = (it.width + 0.2f).coerceAtMost(2.5f)) }
                             }
                         ) { Icon(Icons.Default.Add, "Wider", tint = EditorCyan) }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Key height", color = Color.White, modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = {
+                                replaceSelected { it.copy(height = (it.height - 0.1f).coerceAtLeast(0.7f)) }
+                            }
+                        ) { Icon(Icons.Default.Remove, "Shorter", tint = EditorCyan) }
+                        Text("${(selectedKey.height * 100).toInt()}%",
+                            color = Color.White, fontWeight = FontWeight.Bold)
+                        IconButton(
+                            onClick = {
+                                replaceSelected { it.copy(height = (it.height + 0.1f).coerceAtMost(1.4f)) }
+                            }
+                        ) { Icon(Icons.Default.Add, "Taller", tint = EditorCyan) }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
