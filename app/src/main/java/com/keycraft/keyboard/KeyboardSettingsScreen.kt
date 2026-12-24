@@ -60,6 +60,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             SettingsSection("KEY REPEAT", "Hold a key to keep typing") {
                 SettingSwitch("Hold-to-repeat", "Repeat letters, space and backspace while held",
                     config.keyRepeatEnabled) { update { c -> c.copy(keyRepeatEnabled = it) } }
+                SettingSwitch("Repeat directional outputs", "Keep swiping toward a corner and hold to repeat its assigned character",
+                    config.directionalRepeatEnabled) { update { c -> c.copy(directionalRepeatEnabled = it) } }
                 SettingSlider(
                     "Repeat start delay", "${config.repeatStartDelayMs} ms",
                     config.repeatStartDelayMs.toFloat(), 150f, 1200f,
@@ -97,6 +99,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             SettingsSection("8-DIRECTION SWIPES", "Keep your multi-action keys in control") {
                 SettingSwitch("Directional typing", "Enable swipe up, down, left, right and corners",
                     config.enabled) { update { c -> c.copy(enabled = it) } }
+                SettingSwitch("Show corner hints", "Show the eight assigned characters around each multi-action key",
+                    config.showDirectionalHints) { update { c -> c.copy(showDirectionalHints = it) } }
                 SettingSlider(
                     "Swipe sensitivity", "${config.minimumDistanceDp.toInt()} dp",
                     config.minimumDistanceDp, 8f, 100f,
