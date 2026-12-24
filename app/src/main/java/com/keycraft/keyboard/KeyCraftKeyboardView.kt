@@ -7,6 +7,10 @@ import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Canvas
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.net.Uri
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.LinearGradient
@@ -79,6 +83,8 @@ class KeyCraftKeyboardView(
     private var toneGenerator: ToneGenerator? = null
     private var popupKey: Key? = null
     private var popupBounds: RectF? = null
+    private var loadedThemeImageUri: String? = null
+    private var themeBackgroundBitmap: Bitmap? = null
 
     private fun refreshFeedbackConfig() {
         swipeConfig = SwipeTypingSettings.load(context)
@@ -277,6 +283,9 @@ class KeyCraftKeyboardView(
         cancelRepeat()
         toneGenerator?.release()
         toneGenerator = null
+        themeBackgroundBitmap?.recycle()
+        themeBackgroundBitmap = null
+        loadedThemeImageUri = null
         super.onDetachedFromWindow()
     }
 
@@ -297,7 +306,27 @@ class KeyCraftKeyboardView(
         smallPaint.color = theme.secondaryTextColor
 
         val density = resources.displayMetrics.density
-        if (theme.gradientEnabled) {
+        if (theme.backgroundImageUri.isNotBlank()) {
+            if (loadedThemeImageUri != theme.backgroundImageUri) {
+                themeBackgroundBitmap?.recycle()
+                themeBackgroundBitmap = runCatching {
+                    context.contentResolver.openInputStream(Uri.parse(theme.backgroundImageUri))?.use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                }.getOrNull()
+                loadedThemeImageUri = theme.backgroundImageUri
+            }
+            val image = themeBackgroundBitmap
+            if (image != null && !image.isRecycled) {
+                canvas.drawBitmap(image, null, Rect(0, 0, width, height), bg)
+                bg.color = theme.backgroundColor
+                bg.alpha = 115
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+                bg.alpha = 255
+            } else {
+                canvas.drawColor(theme.backgroundColor)
+            }
+        } else if (theme.gradientEnabled) {
             bg.shader = LinearGradient(
                 0f, 0f, 0f, height.toFloat(),
                 theme.backgroundColor, theme.gradientEndColor, Shader.TileMode.CLAMP
