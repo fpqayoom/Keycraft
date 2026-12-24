@@ -376,7 +376,16 @@ class KeyCraftKeyboardView(
                     positions.forEach { (direction, position) ->
                         val output = key.directionalOutputs[direction].orEmpty()
                         if (output.isNotBlank()) {
-                            canvas.drawText(output.take(3), position.first, position.second, cornerPaint)
+                            val legend = when (output) {
+                                "@space" -> "␣"
+                                "@backspace" -> "⌫"
+                                "@enter" -> "↵"
+                                "@shift" -> "⇧"
+                                "@symbols" -> "☷"
+                                "@switch_layout" -> "⇄"
+                                else -> output.take(3)
+                            }
+                            canvas.drawText(legend, position.first, position.second, cornerPaint)
                         }
                     }
                 } else {
