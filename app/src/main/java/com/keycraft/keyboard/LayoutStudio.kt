@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,7 +37,10 @@ private val StudioPurple = Color(0xFF8B5CF6)
 private val StudioCyan = Color(0xFF22D3EE)
 
 @Composable
-fun LayoutStudioScreen(onBack: () -> Unit) {
+fun LayoutStudioScreen(
+    onBack: () -> Unit,
+    onAdvancedEdit: () -> Unit
+) {
     val context = LocalContext.current
     var layouts by remember { mutableStateOf(LayoutStore.getLayouts(context)) }
     var active by remember { mutableStateOf(LayoutStore.getActive(context)) }
@@ -83,6 +87,9 @@ fun LayoutStudioScreen(onBack: () -> Unit) {
                         fontWeight = FontWeight.ExtraBold)
                     Text("Build and manage your keyboard layouts",
                         color = StudioCyan, fontSize = 12.sp)
+                }
+                IconButton(onClick = onAdvancedEdit) {
+                    Icon(Icons.Default.Tune, "Advanced key editor", tint = StudioCyan)
                 }
             }
 
@@ -289,7 +296,7 @@ fun LayoutStudioScreen(onBack: () -> Unit) {
                 }
             }
 
-            Text("KEYCRAFT LAYOUT STUDIO • STAGE 2",
+            Text("KEYCRAFT LAYOUT STUDIO • STAGE 2 + 3",
                 color = Color(0xFF68718A), fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally))
         }

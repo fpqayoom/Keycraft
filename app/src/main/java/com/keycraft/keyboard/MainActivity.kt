@@ -74,16 +74,16 @@ private fun KeyCraftHome(
     onChoose: () -> Unit
 ) {
 
-    var showLayoutStudio by remember {
-        mutableStateOf(false)
+    var showLayoutStudio by remember { mutableStateOf(false) }
+    var showKeyboardSettings by remember { mutableStateOf(false) }
+
+    if (showKeyboardSettings) {
+        KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
+        return
     }
 
     if (showLayoutStudio) {
-        LayoutStudioScreen(
-            onBack = {
-                showLayoutStudio = false
-            }
-        )
+        AdvancedKeyEditorScreen(onBack = { showLayoutStudio = false })
         return
     }
 
@@ -205,10 +205,15 @@ private fun KeyCraftHome(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.Tune,
                     title = "Layout Studio",
-                    subtitle = "Design your keyboard",
-                    onClick = {
-                        showLayoutStudio = true
-                    }
+                    subtitle = "Design keys",
+                    onClick = { showLayoutStudio = true }
+                )
+                FeatureTile(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Keyboard,
+                    title = "Typing Settings",
+                    subtitle = "Repeat, sound & haptics",
+                    onClick = { showKeyboardSettings = true }
                 )
             }
 
