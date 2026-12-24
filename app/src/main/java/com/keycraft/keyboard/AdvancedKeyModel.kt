@@ -26,6 +26,7 @@ data class EditableKey(
     val output: String = label,
     val behavior: KeyBehavior = KeyBehavior.CHARACTER,
     val width: Float = 1f,
+    val height: Float = 1f,
     val locked: Boolean = false
 )
 
@@ -88,6 +89,7 @@ object AdvancedKeyStore {
                         .put("output", key.output)
                         .put("behavior", key.behavior.wireValue)
                         .put("width", key.width)
+                        .put("height", key.height)
                         .put("locked", key.locked)
                 )
             }
@@ -120,6 +122,7 @@ object AdvancedKeyStore {
                                     output = item.optString("output", label).take(32),
                                     behavior = KeyBehavior.from(item.optString("behavior")),
                                     width = item.optDouble("width", 1.0).toFloat().coerceIn(0.6f, 2.5f),
+                                    height = item.optDouble("height", 1.0).toFloat().coerceIn(0.7f, 1.4f),
                                     locked = item.optBoolean("locked", false)
                                 )
                             )
