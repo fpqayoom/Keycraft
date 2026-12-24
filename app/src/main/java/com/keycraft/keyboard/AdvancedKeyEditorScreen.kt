@@ -438,6 +438,10 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                                         "@shift" -> "⇧"
                                         "@symbols" -> "☷"
                                         "@switch_layout" -> "⇄"
+                                        "@tab" -> "⇥"
+                                        "@select_all" -> "ALL"
+                                        "@copy" -> "COPY"
+                                        "@paste" -> "PASTE"
                                         else -> rawValue
                                     }
                                     val caption = when (direction) {
