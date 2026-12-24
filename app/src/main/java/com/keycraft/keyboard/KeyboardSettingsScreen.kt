@@ -1,0 +1,215 @@
+package com.keycraft.keyboard
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+
+private val SettingsBg = Color(0xFF080A14)
+private val SettingsPanel = Color(0xFF151A2D)
+private val SettingsAccent = Color(0xFF8B5CF6)
+private val SettingsCyan = Color(0xFF22D3EE)
+
+@Composable
+fun KeyboardSettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(SwipeTypingSettings.load(context)) }
+
+    fun update(transform: (SwipeTypingConfig) -> SwipeTypingConfig) {
+        config = transform(config)
+        SwipeTypingSettings.save(context, config)
+    }
+
+    Surface(Modifier.fillMaxSize(), color = SettingsBg) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, null, tint = Color.White)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("KEYBOARD SETTINGS", color = Color.White,
+                        fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Tune how KeyCraft feels", color = SettingsCyan, fontSize = 12.sp)
+                }
+            }
+
+            SettingsHero()
+
+            SettingsSection("KEY REPEAT", "Hold a key to keep typing") {
+                SettingSwitch("Hold-to-repeat", "Repeat letters, space and backspace while held",
+                    config.keyRepeatEnabled) { update { c -> c.copy(keyRepeatEnabled = it) } }
+                SettingSlider(
+                    "Repeat start delay", "${config.repeatStartDelayMs} ms",
+                    config.repeatStartDelayMs.toFloat(), 150f, 1200f,
+                    "Shorter starts repeating sooner"
+                ) { value -> update { c -> c.copy(repeatStartDelayMs = value.toLong()) } }
+                SettingSlider(
+                    "Repeat speed", "${(1000f / config.repeatIntervalMs).toInt()} keys/sec",
+                    config.repeatIntervalMs.toFloat(), 25f, 250f,
+                    "Move left for faster repeating"
+                ) { value -> update { c -> c.copy(repeatIntervalMs = value.toLong()) } }
+            }
+
+            SettingsSection("KEY PREVIEW", "Visual feedback while pressing") {
+                SettingSwitch("Popup preview", "Show an enlarged character above the pressed key",
+                    config.keyPopupEnabled) { update { c -> c.copy(keyPopupEnabled = it) } }
+            }
+
+            SettingsSection("SOUND", "Audio feedback for each key press") {
+                SettingSwitch("Key press sound", "Play a soft click when a key is activated",
+                    config.keySoundEnabled) { update { c -> c.copy(keySoundEnabled = it) } }
+                SettingSlider(
+                    "Sound volume", "${config.keySoundVolume}%",
+                    config.keySoundVolume.toFloat(), 0f, 100f,
+                    "Adjust KeyCraft click volume"
+                ) { value -> update { c -> c.copy(keySoundVolume = value.toInt()) } }
+            }
+
+            SettingsSection("VIBRATION & HAPTICS", "Physical feedback while typing") {
+                SettingSwitch("Vibration", "Vibrate briefly for key presses",
+                    config.vibrationEnabled) { update { c -> c.copy(vibrationEnabled = it) } }
+                SettingSwitch("Gesture haptics", "Give feedback when a swipe action is recognized",
+                    config.hapticFeedback) { update { c -> c.copy(hapticFeedback = it) } }
+            }
+
+            SettingsSection("8-DIRECTION SWIPES", "Keep your multi-action keys in control") {
+                SettingSwitch("Directional typing", "Enable swipe up, down, left, right and corners",
+                    config.enabled) { update { c -> c.copy(enabled = it) } }
+                SettingSlider(
+                    "Swipe sensitivity", "${config.minimumDistanceDp.toInt()} dp",
+                    config.minimumDistanceDp, 8f, 100f,
+                    "Lower distance makes gestures easier to trigger"
+                ) { value -> update { c -> c.copy(minimumDistanceDp = value) } }
+                SettingSlider(
+                    "Gesture time limit", "${config.maximumGestureDurationMs} ms",
+                    config.maximumGestureDurationMs.toFloat(), 150f, 2000f,
+                    "Maximum duration for a directional swipe"
+                ) { value -> update { c -> c.copy(maximumGestureDurationMs = value.toLong()) } }
+                SettingSwitch("Fallback to tap", "Use the main character when a direction is unassigned",
+                    config.fallbackToTapWhenUnassigned) {
+                    update { c -> c.copy(fallbackToTapWhenUnassigned = it) }
+                }
+            }
+
+            Text("Changes are saved automatically on this device.",
+                color = Color(0xFF77819B), fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsHero() {
+    Row(
+        Modifier.fillMaxWidth().background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color(0xFF35216C), Color(0xFF123B52))
+            ), RoundedCornerShape(22.dp)
+        ).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("Your typing, your rhythm.", color = Color.White,
+                fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Personalize repeat, sound, popups and touch feedback.",
+                color = Color(0xFFD5D9EE), fontSize = 12.sp)
+        }
+        Icon(Icons.Default.Keyboard, null, tint = SettingsCyan,
+            modifier = Modifier.size(38.dp))
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    subtitle: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        Modifier.fillMaxWidth().background(SettingsPanel, RoundedCornerShape(18.dp))
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = SettingsCyan, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(subtitle, color = Color(0xFF9BA5C0), fontSize = 11.sp)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Color(0xFF929DB8), fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = SettingsAccent,
+                uncheckedThumbColor = Color(0xFFB6BED0),
+                uncheckedTrackColor = Color(0xFF343B52)
+            ))
+    }
+}
+
+@Composable
+private fun SettingSlider(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    description: String,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Color.White, fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(valueLabel, color = SettingsCyan, fontSize = 12.sp,
+                fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = value.coerceIn(min, max),
+            onValueChange = onValueChange,
+            valueRange = min..max,
+            colors = SliderDefaults.colors(
+                thumbColor = SettingsCyan,
+                activeTrackColor = SettingsAccent,
+                inactiveTrackColor = Color(0xFF343B52)
+            )
+        )
+        Text(description, color = Color(0xFF7F8AA6), fontSize = 10.sp)
+    }
+}
