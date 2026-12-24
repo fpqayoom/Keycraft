@@ -19,6 +19,9 @@ data class SwipeTypingConfig(
     val showDirectionalHints: Boolean = true,
     val repeatStartDelayMs: Long = 420L,
     val repeatIntervalMs: Long = 55L,
+    val spaceRepeatIntervalMs: Long = 90L,
+    val backspaceRepeatIntervalMs: Long = 45L,
+    val directionalPreviewEnabled: Boolean = true,
     val keyPopupEnabled: Boolean = true,
     val keySoundEnabled: Boolean = false,
     val keySoundVolume: Int = 45,
@@ -39,6 +42,9 @@ object SwipeTypingSettings {
     private const val DIRECTIONAL_HINTS = "show_directional_hints"
     private const val REPEAT_DELAY = "repeat_start_delay_ms"
     private const val REPEAT_INTERVAL = "repeat_interval_ms"
+    private const val SPACE_REPEAT_INTERVAL = "space_repeat_interval_ms"
+    private const val BACKSPACE_REPEAT_INTERVAL = "backspace_repeat_interval_ms"
+    private const val DIRECTIONAL_PREVIEW = "directional_preview_enabled"
     private const val POPUP = "key_popup_enabled"
     private const val SOUND = "key_sound_enabled"
     private const val SOUND_VOLUME = "key_sound_volume"
@@ -59,6 +65,9 @@ object SwipeTypingSettings {
             showDirectionalHints = p.getBoolean(DIRECTIONAL_HINTS, true),
             repeatStartDelayMs = p.getLong(REPEAT_DELAY, 420L).coerceIn(150L, 1200L),
             repeatIntervalMs = p.getLong(REPEAT_INTERVAL, 55L).coerceIn(25L, 250L),
+            spaceRepeatIntervalMs = p.getLong(SPACE_REPEAT_INTERVAL, 90L).coerceIn(40L, 350L),
+            backspaceRepeatIntervalMs = p.getLong(BACKSPACE_REPEAT_INTERVAL, 45L).coerceIn(25L, 200L),
+            directionalPreviewEnabled = p.getBoolean(DIRECTIONAL_PREVIEW, true),
             keyPopupEnabled = p.getBoolean(POPUP, true),
             keySoundEnabled = p.getBoolean(SOUND, false),
             keySoundVolume = p.getInt(SOUND_VOLUME, 45).coerceIn(0, 100),
@@ -80,6 +89,9 @@ object SwipeTypingSettings {
             .putBoolean(DIRECTIONAL_HINTS, config.showDirectionalHints)
             .putLong(REPEAT_DELAY, config.repeatStartDelayMs.coerceIn(150L, 1200L))
             .putLong(REPEAT_INTERVAL, config.repeatIntervalMs.coerceIn(25L, 250L))
+            .putLong(SPACE_REPEAT_INTERVAL, config.spaceRepeatIntervalMs.coerceIn(40L, 350L))
+            .putLong(BACKSPACE_REPEAT_INTERVAL, config.backspaceRepeatIntervalMs.coerceIn(25L, 200L))
+            .putBoolean(DIRECTIONAL_PREVIEW, config.directionalPreviewEnabled)
             .putBoolean(POPUP, config.keyPopupEnabled)
             .putBoolean(SOUND, config.keySoundEnabled)
             .putInt(SOUND_VOLUME, config.keySoundVolume.coerceIn(0, 100))
