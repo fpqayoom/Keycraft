@@ -363,9 +363,49 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         }) { Icon(Icons.Default.Add, "Taller", tint = EditorCyan) }
                     }
 
+                    Text("LIVE 3 × 3 GESTURE MAP", color = EditorCyan,
+                        fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    val gestureCells = listOf(
+                        listOf("up_left", "up", "up_right"),
+                        listOf("left", "tap", "right"),
+                        listOf("down_left", "down", "down_right")
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().background(Color(0xFF090C18), RoundedCornerShape(12.dp))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        gestureCells.forEach { line ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                line.forEach { direction ->
+                                    val value = if (direction == "tap") selectedKey.output
+                                        else selectedKey.directionalOutputs[direction].orEmpty()
+                                    val caption = when (direction) {
+                                        "up_left" -> "↖"; "up" -> "↑"; "up_right" -> "↗"
+                                        "left" -> "←"; "tap" -> "TAP"; "right" -> "→"
+                                        "down_left" -> "↙"; "down" -> "↓"; else -> "↘"
+                                    }
+                                    Column(
+                                        Modifier.weight(1f).height(54.dp)
+                                            .background(if (direction == "tap") EditorPurple else EditorKeyColor,
+                                                RoundedCornerShape(8.dp))
+                                            .padding(3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(caption, color = Color(0xFFBFC8E5), fontSize = 10.sp)
+                                        Text(value.ifBlank { "—" }, color = Color.White,
+                                            fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text("Swipe a physical key in one of eight directions to type its assigned value.",
+                        color = Color(0xFFADB5CA), fontSize = 11.sp)
                     Text("8-WAY SWIPE OUTPUTS", color = EditorCyan,
                         fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                    Text("Leave a direction empty to use the built-in example mapping.",
+                    Text("Leave a direction empty to keep normal tap behavior.",
                         color = Color(0xFFADB5CA), fontSize = 11.sp)
                     listOf(
                         "up_left" to "↖ Up-left",
