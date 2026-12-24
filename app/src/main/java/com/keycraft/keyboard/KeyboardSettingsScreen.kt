@@ -77,6 +77,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             SettingsSection("KEY PREVIEW", "Visual feedback while pressing") {
                 SettingSwitch("Popup preview", "Show an enlarged character above the pressed key",
                     config.keyPopupEnabled) { update { c -> c.copy(keyPopupEnabled = it) } }
+                SettingSwitch("Repeat when popup is off", "Keep long-press typing active even when key popups are hidden",
+                    config.repeatWhenPopupHidden) { update { c -> c.copy(repeatWhenPopupHidden = it) } }
             }
 
             SettingsSection("SOUND", "Audio feedback for each key press") {
