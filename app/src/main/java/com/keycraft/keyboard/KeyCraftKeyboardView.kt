@@ -174,40 +174,51 @@ class KeyCraftKeyboardView(
                     shifted
                 ) key.value.uppercase() else key.label
 
-                val paint = if (label.length > 2) smallPaint else textPaint
-                paint.textSize = when {
-                    label.length > 3 -> 25f * density
-                    label.length > 1 -> 31f * density
-                    else -> 40f * density
-                }
-                val baseline = rect.centerY() -
-                    (paint.ascent() + paint.descent()) / 2
-                canvas.drawText(label, rect.centerX(), baseline, paint)
-
-                // Show configured directional outputs around the tap character.
-                if (key.directionalOutputs.isNotEmpty()) {
-                    val positions = mapOf(
-                        "up_left" to (0.24f to 0.25f), "up" to (0.50f to 0.20f),
-                        "up_right" to (0.76f to 0.25f), "left" to (0.18f to 0.50f),
-                        "right" to (0.82f to 0.50f), "down_left" to (0.24f to 0.75f),
-                        "down" to (0.50f to 0.80f), "down_right" to (0.76f to 0.75f)
+                // Multi-action keys use a true 3x3 visual map:
+                // eight directional outputs around the tap character.
+                if (key.kind == "normal" && key.directionalOutputs.isNotEmpty()) {
+                    val directions = listOf(
+                        listOf("up_left", "up", "up_right"),
+                        listOf("left", "tap", "right"),
+                        listOf("down_left", "down", "down_right")
                     )
+                    val cellW = rect.width() / 3f
+                    val cellH = rect.height() / 3f
                     val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0xFFBFC8E5.toInt()
+                        color = 0xFFDCE4FF.toInt()
                         textAlign = Paint.Align.CENTER
-                        textSize = 11f * density
+                        textSize = (10f * density).coerceAtLeast(8f)
                     }
-                    positions.forEach { (direction, point) ->
-                        val output = key.directionalOutputs[direction]
-                        if (!output.isNullOrBlank()) {
-                            canvas.drawText(
-                                output.take(3),
-                                rect.left + rect.width() * point.first,
-                                rect.top + rect.height() * point.second + hintPaint.textSize * 0.35f,
-                                hintPaint
-                            )
+                    val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0xFFFFFFFF.toInt()
+                        textAlign = Paint.Align.CENTER
+                        textSize = (18f * density).coerceAtLeast(13f)
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    }
+                    directions.forEachIndexed { gridY, line ->
+                        line.forEachIndexed { gridX, direction ->
+                            val output = if (direction == "tap") label
+                                else key.directionalOutputs[direction].orEmpty()
+                            if (output.isNotBlank()) {
+                                val cx = rect.left + cellW * (gridX + 0.5f)
+                                val cy = rect.top + cellH * (gridY + 0.5f)
+                                val paint = if (direction == "tap") centerPaint else hintPaint
+                                val shown = output.take(if (direction == "tap") 2 else 4)
+                                val baseline = cy - (paint.ascent() + paint.descent()) / 2f
+                                canvas.drawText(shown, cx, baseline, paint)
+                            }
                         }
                     }
+                } else {
+                    val paint = if (label.length > 2) smallPaint else textPaint
+                    paint.textSize = when {
+                        label.length > 3 -> 25f * density
+                        label.length > 1 -> 31f * density
+                        else -> 40f * density
+                    }
+                    val baseline = rect.centerY() -
+                        (paint.ascent() + paint.descent()) / 2
+                    canvas.drawText(label, rect.centerX(), baseline, paint)
                 }
                 boxes += rect to key
                 x += w + gap
