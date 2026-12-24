@@ -42,7 +42,8 @@ private data class Key(
 
 class KeyCraftKeyboardView(
     context: Context,
-    private val dispatch: (KeyboardAction) -> Unit
+    private val dispatch: (KeyboardAction) -> Unit,
+    private val onSuggestionSelected: (String) -> Unit = {}
 ) : View(context) {
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -85,6 +86,14 @@ class KeyCraftKeyboardView(
     private var popupBounds: RectF? = null
     private var loadedThemeImageUri: String? = null
     private var themeBackgroundBitmap: Bitmap? = null
+    private var suggestions: List<String> = emptyList()
+    private var suggestionBoxes: List<Pair<RectF, String>> = emptyList()
+    private var pressedSuggestion: String? = null
+
+    fun setSuggestions(words: List<String>) {
+        suggestions = words.take(3)
+        invalidate()
+    }
 
     private fun refreshFeedbackConfig() {
         swipeConfig = SwipeTypingSettings.load(context)
@@ -339,8 +348,37 @@ class KeyCraftKeyboardView(
 
         val gap = theme.keySpacingDp * density
         val pad = 5f * density
-        val top = 10f * density
+        val top = 48f * density
         val rowHeight = (height - top - 12f * density) / 4.25f
+
+        val suggestionRects = mutableListOf<Pair<RectF, String>>()
+        if (suggestions.isNotEmpty()) {
+            val barTop = 5f * density
+            val barBottom = 42f * density
+            val slotWidth = width.toFloat() / suggestions.size
+            suggestions.forEachIndexed { index, word ->
+                val rect = RectF(
+                    index * slotWidth + 3f * density,
+                    barTop,
+                    (index + 1) * slotWidth - 3f * density,
+                    barBottom
+                )
+                val suggestionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.keyColor
+                }
+                canvas.drawRoundRect(rect, 9f * density, 9f * density, suggestionPaint)
+                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.textColor
+                    textAlign = Paint.Align.CENTER
+                    textSize = 15f * density
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                val baseline = rect.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f
+                canvas.drawText(word.take(18), rect.centerX(), baseline, labelPaint)
+                suggestionRects += rect to word
+            }
+        }
+        suggestionBoxes = suggestionRects
         val boxes = mutableListOf<Pair<RectF, Key>>()
 
         val normalRows = letterRows()
@@ -618,7 +656,9 @@ class KeyCraftKeyboardView(
                 downX = event.x
                 downY = event.y
                 downAt = android.os.SystemClock.uptimeMillis()
-                pressedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                pressedSuggestion = suggestionBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                pressedKey = if (pressedSuggestion == null)
+                    hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
                 gestureRecognized = false
                 activeDirection = null
@@ -659,6 +699,13 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_UP -> {
                 val key = pressedKey
+                val suggestion = pressedSuggestion
+                pressedSuggestion = null
+                if (suggestion != null) {
+                    onSuggestionSelected(suggestion)
+                    performClick()
+                    return true
+                }
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0
@@ -685,6 +732,7 @@ class KeyCraftKeyboardView(
                 val finalOutput = activeDirectionalOutput
                 cancelRepeat()
                 pressedKey = null
+                pressedSuggestion = null
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null
@@ -739,6 +787,7 @@ class KeyCraftKeyboardView(
             MotionEvent.ACTION_CANCEL -> {
                 cancelRepeat()
                 pressedKey = null
+                pressedSuggestion = null
                 repeatCount = 0
                 gestureRecognized = false
                 activeDirection = null
