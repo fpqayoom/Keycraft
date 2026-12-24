@@ -226,6 +226,42 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = EditorPurple)
                     ) { Text("Save layout") }
                 }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as? android.content.ClipboardManager
+                            clipboard?.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "KeyCraft gesture profile",
+                                    AdvancedKeyStore.exportProfile(context, layout)
+                                )
+                            )
+                            notice = "Gesture profile JSON copied. You can save or share the text."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Export profile") }
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as? android.content.ClipboardManager
+                            val raw = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)?.coerceToText(context)?.toString()
+                            val imported = raw?.let {
+                                AdvancedKeyStore.importProfile(context, layout.id, it)
+                            }
+                            if (imported != null) {
+                                persist(imported)
+                                selectedId = imported.rows.firstOrNull()?.firstOrNull()?.id
+                                notice = "Gesture profile imported successfully."
+                            } else {
+                                notice = "Clipboard does not contain a valid KeyCraft profile JSON."
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Import clipboard") }
+                }
             }
 
             Column(
