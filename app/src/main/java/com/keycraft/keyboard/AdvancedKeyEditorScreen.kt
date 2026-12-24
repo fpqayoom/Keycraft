@@ -341,6 +341,21 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         color = Color(0xFFADB5CA), fontSize = 11.sp)
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Eight-direction gestures", color = Color.White,
+                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Enable or disable swipes for this key only",
+                                color = Color(0xFFADB5CA), fontSize = 10.sp)
+                        }
+                        Switch(
+                            checked = selectedKey.directionalEnabled,
+                            onCheckedChange = { enabled ->
+                                replaceSelected { it.copy(directionalEnabled = enabled) }
+                            }
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Width", color = Color.White, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
                             replaceSelected { it.copy(width = (it.width - 0.2f).coerceAtLeast(0.6f)) }
@@ -378,8 +393,17 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         gestureCells.forEach { line ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 line.forEach { direction ->
-                                    val value = if (direction == "tap") selectedKey.output
+                                    val rawValue = if (direction == "tap") selectedKey.output
                                         else selectedKey.directionalOutputs[direction].orEmpty()
+                                    val value = when (rawValue) {
+                                        "@space" -> "␣"
+                                        "@backspace" -> "⌫"
+                                        "@enter" -> "↵"
+                                        "@shift" -> "⇧"
+                                        "@symbols" -> "☷"
+                                        "@switch_layout" -> "⇄"
+                                        else -> rawValue
+                                    }
                                     val caption = when (direction) {
                                         "up_left" -> "↖"; "up" -> "↑"; "up_right" -> "↗"
                                         "left" -> "←"; "tap" -> "TAP"; "right" -> "→"
