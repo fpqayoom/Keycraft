@@ -27,6 +27,10 @@ class KeyCraftImeService : InputMethodService() {
                 }
                 KeyboardAction.Enter -> connection.commitText("\n", 1)
                 KeyboardAction.SwitchLayout -> LayoutStore.activateNext(this)
+                KeyboardAction.Tab -> connection.commitText("\t", 1)
+                KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
+                KeyboardAction.Copy -> connection.performContextMenuAction(android.R.id.copy)
+                KeyboardAction.Paste -> connection.performContextMenuAction(android.R.id.paste)
             }
         }.also { keyboardView = it }
     }

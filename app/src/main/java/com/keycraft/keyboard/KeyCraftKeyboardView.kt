@@ -9,6 +9,8 @@ import android.os.Looper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 
@@ -17,6 +19,10 @@ sealed class KeyboardAction {
     data object Backspace : KeyboardAction()
     data object Enter : KeyboardAction()
     data object SwitchLayout : KeyboardAction()
+    data object Tab : KeyboardAction()
+    data object SelectAll : KeyboardAction()
+    data object Copy : KeyboardAction()
+    data object Paste : KeyboardAction()
 }
 
 private data class Key(
@@ -26,7 +32,8 @@ private data class Key(
     val kind: String = "normal",
     val gapBefore: Float = 0f,
     val heightScale: Float = 1f,
-    val directionalOutputs: Map<String, String> = emptyMap()
+    val directionalOutputs: Map<String, String> = emptyMap(),
+    val directionalEnabled: Boolean = true
 )
 
 class KeyCraftKeyboardView(
@@ -68,6 +75,7 @@ class KeyCraftKeyboardView(
     private var repeatCount = 0
     private var gestureRecognized = false
     private var activeDirectionalOutput: String? = null
+    private var activeDirection: SwipeDirection? = null
     private var toneGenerator: ToneGenerator? = null
     private var popupKey: Key? = null
     private var popupBounds: RectF? = null
@@ -100,6 +108,48 @@ class KeyCraftKeyboardView(
         }
     }
 
+    /**
+     * Direction assignments support ordinary text plus built-in commands.
+     * The action tokens are stored in the existing layout JSON, so older
+     * layouts remain compatible and no migration is required.
+     */
+    private fun performDirectionalAction(action: String) {
+        when (action) {
+            "@space" -> sendCharacter(" ")
+            "@backspace" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.Backspace)
+            }
+            "@enter" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.Enter)
+            }
+            "@shift" -> {
+                playKeyFeedback()
+                shifted = !shifted
+                invalidate()
+            }
+            "@symbols" -> {
+                playKeyFeedback()
+                symbols = !symbols
+                invalidate()
+            }
+            "@switch_layout" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.SwitchLayout)
+                invalidate()
+            }
+            "@tab" -> { playKeyFeedback(); dispatch(KeyboardAction.Tab) }
+            "@select_all" -> { playKeyFeedback(); dispatch(KeyboardAction.SelectAll) }
+            "@copy" -> { playKeyFeedback(); dispatch(KeyboardAction.Copy) }
+            "@paste" -> { playKeyFeedback(); dispatch(KeyboardAction.Paste) }
+            else -> sendCharacter(if (shifted) action.uppercase() else action)
+        }
+    }
+
+    private fun canRepeatDirectionalAction(action: String): Boolean =
+        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
+
     private fun sendKey(key: Key) {
         when (key.value) {
             "backspace" -> {
@@ -123,6 +173,12 @@ class KeyCraftKeyboardView(
     private fun canRepeat(key: Key): Boolean =
         key.kind == "normal" || key.value == "space" || key.value == "backspace"
 
+    private fun directionalRepeatInterval(output: String): Long = when (output) {
+        "@space" -> swipeConfig.spaceRepeatIntervalMs
+        "@backspace" -> swipeConfig.backspaceRepeatIntervalMs
+        else -> swipeConfig.repeatIntervalMs
+    }
+
     private fun startDirectionalRepeat(output: String) {
         if (!swipeConfig.keyRepeatEnabled || !swipeConfig.directionalRepeatEnabled) return
         if (!swipeConfig.keyPopupEnabled && !swipeConfig.repeatWhenPopupHidden) return
@@ -132,10 +188,10 @@ class KeyCraftKeyboardView(
             override fun run() {
                 if (pressedKey == null || !gestureRecognized ||
                     activeDirectionalOutput != output) return
-                sendCharacter(output)
+                performDirectionalAction(output)
                 repeatCount++
                 invalidate()
-                repeatHandler.postDelayed(this, swipeConfig.repeatIntervalMs)
+                repeatHandler.postDelayed(this, directionalRepeatInterval(output))
             }
         }
         repeatRunnable = task
@@ -193,7 +249,8 @@ class KeyCraftKeyboardView(
                     weight = editable.width,
                     kind = if (editable.behavior == KeyBehavior.CHARACTER) "normal" else "special",
                     heightScale = editable.height,
-                    directionalOutputs = editable.directionalOutputs
+                    directionalOutputs = editable.directionalOutputs,
+                    directionalEnabled = editable.directionalEnabled
                 )
             }
         }.toMutableList()
@@ -232,10 +289,26 @@ class KeyCraftKeyboardView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         swipeConfig = SwipeTypingSettings.load(context)
-        canvas.drawColor(bg.color)
+        val theme = KeyboardThemeStore.load(context)
+        bg.color = theme.backgroundColor
+        keyPaint.color = theme.keyColor
+        accentPaint.color = theme.accentColor
+        textPaint.color = theme.textColor
+        smallPaint.color = theme.secondaryTextColor
 
         val density = resources.displayMetrics.density
-        val gap = 5f * density
+        if (theme.gradientEnabled) {
+            bg.shader = LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                theme.backgroundColor, theme.gradientEndColor, Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+            bg.shader = null
+        } else {
+            canvas.drawColor(theme.backgroundColor)
+        }
+
+        val gap = theme.keySpacingDp * density
         val pad = 5f * density
         val top = 10f * density
         val rowHeight = (height - top - 12f * density) / 4.25f
@@ -282,10 +355,19 @@ class KeyCraftKeyboardView(
                 val accent = key.value in listOf(
                     "enter", "shift", "backspace", "symbols"
                 )
+                val keyRadius = theme.cornerRadiusDp * density
                 canvas.drawRoundRect(
-                    rect, 9f * density, 9f * density,
+                    rect, keyRadius, keyRadius,
                     if (accent) accentPaint else keyPaint
                 )
+                if (theme.borderWidthDp > 0f) {
+                    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
+                        style = Paint.Style.STROKE
+                        strokeWidth = theme.borderWidthDp * density
+                    }
+                    canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
+                }
 
                 val label = if (
                     key.value.length == 1 &&
@@ -293,39 +375,62 @@ class KeyCraftKeyboardView(
                     shifted
                 ) key.value.uppercase() else key.label
 
-                // Multi-action keys use a true 3x3 visual map:
-                // eight directional outputs around the tap character.
-                if (swipeConfig.showDirectionalHints && key.kind == "normal" && key.directionalOutputs.isNotEmpty()) {
-                    val directions = listOf(
-                        listOf("up_left", "up", "up_right"),
-                        listOf("left", "tap", "right"),
-                        listOf("down_left", "down", "down_right")
-                    )
-                    val cellW = rect.width() / 3f
-                    val cellH = rect.height() / 3f
-                    val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0xFFDCE4FF.toInt()
-                        textAlign = Paint.Align.CENTER
-                        textSize = (10f * density).coerceAtLeast(8f)
-                    }
+                // Gboard-style permanent corner legends: the tap character stays
+                // centered while alternate actions are printed at fixed positions.
+                // This is drawn on every frame, not only while a key is pressed.
+                val hasCornerActions = key.kind == "normal" && key.directionalEnabled &&
+                    key.directionalOutputs.values.any { it.isNotBlank() }
+
+                if (hasCornerActions && swipeConfig.showDirectionalHints) {
                     val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0xFFFFFFFF.toInt()
+                        color = theme.textColor
                         textAlign = Paint.Align.CENTER
-                        textSize = (18f * density).coerceAtLeast(13f)
-                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        textSize = (22f * density).coerceAtLeast(16f)
+                        typeface = android.graphics.Typeface.DEFAULT
                     }
-                    directions.forEachIndexed { gridY, line ->
-                        line.forEachIndexed { gridX, direction ->
-                            val output = if (direction == "tap") label
-                                else key.directionalOutputs[direction].orEmpty()
-                            if (output.isNotBlank()) {
-                                val cx = rect.left + cellW * (gridX + 0.5f)
-                                val cy = rect.top + cellH * (gridY + 0.5f)
-                                val paint = if (direction == "tap") centerPaint else hintPaint
-                                val shown = output.take(if (direction == "tap") 2 else 4)
-                                val baseline = cy - (paint.ascent() + paint.descent()) / 2f
-                                canvas.drawText(shown, cx, baseline, paint)
+                    val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = theme.secondaryTextColor
+                        textAlign = Paint.Align.CENTER
+                        textSize = (12f * density).coerceAtLeast(9f)
+                        typeface = android.graphics.Typeface.DEFAULT
+                    }
+
+                    val centerLabel = if (
+                        key.value.length == 1 && key.value[0].isLetter() && shifted
+                    ) key.value.uppercase() else key.label
+                    val centerBaseline = rect.centerY() -
+                        (centerPaint.ascent() + centerPaint.descent()) / 2f
+                    canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
+
+                    val insetX = 9f * density
+                    val insetY = 7f * density
+                    val positions = mapOf(
+                        "up_left" to (rect.left + insetX to rect.top + insetY - cornerPaint.ascent()),
+                        "up" to (rect.centerX() to rect.top + insetY - cornerPaint.ascent()),
+                        "up_right" to (rect.right - insetX to rect.top + insetY - cornerPaint.ascent()),
+                        "left" to (rect.left + insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
+                        "right" to (rect.right - insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
+                        "down_left" to (rect.left + insetX to rect.bottom - insetY - cornerPaint.descent()),
+                        "down" to (rect.centerX() to rect.bottom - insetY - cornerPaint.descent()),
+                        "down_right" to (rect.right - insetX to rect.bottom - insetY - cornerPaint.descent())
+                    )
+                    positions.forEach { (direction, position) ->
+                        val output = key.directionalOutputs[direction].orEmpty()
+                        if (output.isNotBlank()) {
+                            val legend = when (output) {
+                                "@space" -> "␣"
+                                "@backspace" -> "⌫"
+                                "@enter" -> "↵"
+                                "@shift" -> "⇧"
+                                "@symbols" -> "☷"
+                                "@switch_layout" -> "⇄"
+                                "@tab" -> "⇥"
+                                "@select_all" -> "ALL"
+                                "@copy" -> "COPY"
+                                "@paste" -> "PASTE"
+                                else -> output.take(3)
                             }
+                            canvas.drawText(legend, position.first, position.second, cornerPaint)
                         }
                     }
                 } else {
@@ -362,10 +467,19 @@ class KeyCraftKeyboardView(
             val rect = RectF(x, bottomY, x + w, height - 7f * density)
             val accent = key.value == "enter" || key.value == "symbols"
 
+            val keyRadius = theme.cornerRadiusDp * density
             canvas.drawRoundRect(
-                rect, 9f * density, 9f * density,
+                rect, keyRadius, keyRadius,
                 if (accent) accentPaint else keyPaint
             )
+            if (theme.borderWidthDp > 0f) {
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = theme.borderWidthDp * density
+                }
+                canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
+            }
 
             val paint = if (key.label.length > 3) smallPaint else textPaint
             paint.textSize = if (key.label.length > 3) 23f * density else 32f * density
@@ -389,9 +503,9 @@ class KeyCraftKeyboardView(
             val topPopup = (previewRect.top - popupHeight - 7f * density)
                 .coerceAtLeast(3f * density)
             val popup = RectF(left, topPopup, left + popupWidth, topPopup + popupHeight)
-            val popupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414A70.toInt() }
+            val popupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accentColor }
             val popupText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFFFFFF.toInt()
+                color = theme.textColor
                 textAlign = Paint.Align.CENTER
                 textSize = 34f * density
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -400,6 +514,73 @@ class KeyCraftKeyboardView(
             val baseline = popup.centerY() - (popupText.ascent() + popupText.descent()) / 2f
             canvas.drawText(previewKey.label.take(2), popup.centerX(), baseline, popupText)
         }
+
+        if (swipeConfig.directionalPreviewEnabled && gestureRecognized &&
+            activeDirectionalOutput != null && pressedKey != null
+        ) {
+            val activeBounds = hitBoxes.firstOrNull { it.second === pressedKey }?.first
+            if (activeBounds != null) {
+                val directionLabel = activeDirection?.name?.replace("_", " ") ?: "SWIPE"
+                val actionLabel = when (activeDirectionalOutput) {
+                    "@space" -> "SPACE"
+                    "@backspace" -> "BACKSPACE"
+                    "@enter" -> "ENTER"
+                    "@shift" -> "SHIFT"
+                    "@symbols" -> "SYMBOLS"
+                    "@switch_layout" -> "NEXT LAYOUT"
+                    "@tab" -> "TAB"
+                    "@select_all" -> "SELECT ALL"
+                    "@copy" -> "COPY"
+                    "@paste" -> "PASTE"
+                    else -> activeDirectionalOutput.orEmpty()
+                }
+                val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.keyColor
+                }
+                val previewText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.textColor
+                    textAlign = Paint.Align.CENTER
+                    textSize = 13f * density
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                val bubbleWidth = (actionLabel.length.coerceAtMost(16) * 9f + 38f) * density
+                val bubbleHeight = 44f * density
+                val left = (activeBounds.centerX() - bubbleWidth / 2f)
+                    .coerceIn(4f * density, width - bubbleWidth - 4f * density)
+                val topBubble = (activeBounds.top - bubbleHeight - 8f * density)
+                    .coerceAtLeast(3f * density)
+                val bubble = RectF(left, topBubble, left + bubbleWidth, topBubble + bubbleHeight)
+                canvas.drawRoundRect(bubble, 12f * density, 12f * density, previewPaint)
+                val baseline = bubble.centerY() - (previewText.ascent() + previewText.descent()) / 2f
+                canvas.drawText(directionLabel + " · " + actionLabel, bubble.centerX(), baseline, previewText)
+            }
+        }
+    }
+
+    private fun resolveDirectionalOutput(key: Key, dx: Float, dy: Float): Pair<SwipeDirection, String?> {
+        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
+        val output = key.directionalOutputs[direction.storageKey]
+            ?.takeIf { it.isNotBlank() && (it.startsWith("@") || it.none { ch -> ch.isISOControl() }) }
+        return direction to output
+    }
+
+    private fun activateDirectionalOutput(key: Key, direction: SwipeDirection, output: String?) {
+        val changed = direction != activeDirection || output != activeDirectionalOutput
+        if (!changed) return
+
+        cancelRepeat()
+        activeDirection = direction
+        activeDirectionalOutput = output
+        repeatCount = 0
+        if (swipeConfig.hapticFeedback) {
+            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+
+        if (output != null && swipeConfig.directionalRepeatEnabled && canRepeatDirectionalAction(output)) {
+            startDirectionalRepeat(output)
+        }
+        showPressPopup(null)
+        invalidate()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -411,7 +592,9 @@ class KeyCraftKeyboardView(
                 pressedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
                 repeatCount = 0
                 gestureRecognized = false
+                activeDirection = null
                 activeDirectionalOutput = null
+                activeDirection = null
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
                 pressedKey?.let(::startRepeat)
@@ -421,26 +604,25 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (key != null && key.kind == "normal" && !gestureRecognized) {
+                if (key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    if (swipeConfig.enabled && distance >= threshold) {
-                        // Once the finger moves into a directional zone, stop normal
-                        // key repeat and optionally repeat that direction until release.
-                        cancelRepeat()
+                    val elapsed = android.os.SystemClock.uptimeMillis() - downAt
+
+                    // A swipe must begin within the configured recognition window.
+                    // Once recognized, the finger may remain down for continuous repeat.
+                    if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
+                        distance >= threshold
+                    ) {
                         gestureRecognized = true
-                        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        activeDirectionalOutput = key.directionalOutputs[direction.storageKey]
-                            ?.takeIf { it.isNotEmpty() }
-                        activeDirectionalOutput?.let { output ->
-                            if (swipeConfig.directionalRepeatEnabled) {
-                                startDirectionalRepeat(output)
-                            }
-                        }
-                        showPressPopup(null)
-                        invalidate()
+                        cancelRepeat()
+                    }
+
+                    if (gestureRecognized) {
+                        val (direction, output) = resolveDirectionalOutput(key, dx, dy)
+                        activateDirectionalOutput(key, direction, output)
                     }
                 }
                 return true
@@ -448,38 +630,50 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_UP -> {
                 val key = pressedKey
+                val now = android.os.SystemClock.uptimeMillis()
+                val elapsed = now - downAt
                 val repeated = repeatCount > 0
                 val wasGesture = gestureRecognized
-                val repeatedDirection = activeDirectionalOutput
+
+                // Handle a very quick flick even if Android did not deliver a MOVE
+                // event at the exact recognition threshold.
+                if (!wasGesture && key != null && key.kind == "normal" && key.directionalEnabled &&
+                    swipeConfig.enabled && elapsed <= swipeConfig.maximumGestureDurationMs
+                ) {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
+                    if (distance >= threshold) {
+                        gestureRecognized = true
+                        val (direction, output) = resolveDirectionalOutput(key, dx, dy)
+                        activeDirection = direction
+                        activeDirectionalOutput = output
+                    }
+                }
+
+                val finalGesture = gestureRecognized
+                val finalOutput = activeDirectionalOutput
                 cancelRepeat()
                 pressedKey = null
                 gestureRecognized = false
+                activeDirection = null
                 activeDirectionalOutput = null
+                activeDirection = null
                 showPressPopup(null)
                 invalidate()
 
                 if (key != null) {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                    val minDistance = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    val isSwipe = wasGesture || (swipeConfig.enabled &&
-                        key.kind == "normal" && distance >= minDistance)
-                    if (isSwipe && key.kind == "normal") {
-                        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        val output = repeatedDirection
-                            ?: key.directionalOutputs[direction.storageKey]?.takeIf { it.isNotEmpty() }
+                    if (finalGesture && key.kind == "normal") {
+                        val output = finalOutput
                         if (output != null) {
-                            // A quick flick types once. A swipe-and-hold repeats until
-                            // ACTION_UP, without adding an extra character on release.
-                            if (!repeated) sendCharacter(output)
-                            performClick()
-                            return true
+                            // Flick = one character. Swipe-and-hold = repeats until release.
+                            if (!repeated) performDirectionalAction(output)
+                        } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated) {
+                            sendKey(key)
                         }
-                        if (!swipeConfig.fallbackToTapWhenUnassigned) {
-                            performClick()
-                            return true
-                        }
+                        performClick()
+                        return true
                     }
 
                     if (!repeated) {
@@ -518,6 +712,7 @@ class KeyCraftKeyboardView(
                 pressedKey = null
                 repeatCount = 0
                 gestureRecognized = false
+                activeDirection = null
                 activeDirectionalOutput = null
                 showPressPopup(null)
                 invalidate()

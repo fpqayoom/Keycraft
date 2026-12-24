@@ -226,6 +226,42 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = EditorPurple)
                     ) { Text("Save layout") }
                 }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as? android.content.ClipboardManager
+                            clipboard?.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "KeyCraft gesture profile",
+                                    AdvancedKeyStore.exportProfile(context, layout)
+                                )
+                            )
+                            notice = "Gesture profile JSON copied. You can save or share the text."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Export profile") }
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as? android.content.ClipboardManager
+                            val raw = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)?.coerceToText(context)?.toString()
+                            val imported = raw?.let {
+                                AdvancedKeyStore.importProfile(context, layout.id, it)
+                            }
+                            if (imported != null) {
+                                persist(imported)
+                                selectedId = imported.rows.firstOrNull()?.firstOrNull()?.id
+                                notice = "Gesture profile imported successfully."
+                            } else {
+                                notice = "Clipboard does not contain a valid KeyCraft profile JSON."
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Import clipboard") }
+                }
             }
 
             Column(
@@ -341,6 +377,21 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         color = Color(0xFFADB5CA), fontSize = 11.sp)
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Eight-direction gestures", color = Color.White,
+                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Enable or disable swipes for this key only",
+                                color = Color(0xFFADB5CA), fontSize = 10.sp)
+                        }
+                        Switch(
+                            checked = selectedKey.directionalEnabled,
+                            onCheckedChange = { enabled ->
+                                replaceSelected { it.copy(directionalEnabled = enabled) }
+                            }
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Width", color = Color.White, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
                             replaceSelected { it.copy(width = (it.width - 0.2f).coerceAtLeast(0.6f)) }
@@ -378,8 +429,21 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         gestureCells.forEach { line ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 line.forEach { direction ->
-                                    val value = if (direction == "tap") selectedKey.output
+                                    val rawValue = if (direction == "tap") selectedKey.output
                                         else selectedKey.directionalOutputs[direction].orEmpty()
+                                    val value = when (rawValue) {
+                                        "@space" -> "␣"
+                                        "@backspace" -> "⌫"
+                                        "@enter" -> "↵"
+                                        "@shift" -> "⇧"
+                                        "@symbols" -> "☷"
+                                        "@switch_layout" -> "⇄"
+                                        "@tab" -> "⇥"
+                                        "@select_all" -> "ALL"
+                                        "@copy" -> "COPY"
+                                        "@paste" -> "PASTE"
+                                        else -> rawValue
+                                    }
                                     val caption = when (direction) {
                                         "up_left" -> "↖"; "up" -> "↑"; "up_right" -> "↗"
                                         "left" -> "←"; "tap" -> "TAP"; "right" -> "→"
@@ -401,7 +465,7 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-                    Text("Swipe a physical key in one of eight directions to type its assigned value.",
+                    Text("Assign text or commands to each direction. Commands can insert a space, delete, enter, change shift/symbols, or switch layout.",
                         color = Color(0xFFADB5CA), fontSize = 11.sp)
                     Text("8-WAY SWIPE OUTPUTS", color = EditorCyan,
                         fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -417,24 +481,68 @@ fun AdvancedKeyEditorScreen(onBack: () -> Unit) {
                         "down" to "↓ Down",
                         "down_right" to "↘ Down-right"
                     ).forEach { (direction, title) ->
-                        OutlinedTextField(
-                            value = selectedKey.directionalOutputs[direction].orEmpty(),
-                            onValueChange = { value ->
-                                replaceSelected { key ->
-                                    key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
-                                        if (value.isBlank()) remove(direction) else put(direction, value.take(32))
-                                    })
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(title) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                focusedBorderColor = EditorPurple, unfocusedBorderColor = Color(0xFF414761),
-                                focusedLabelColor = EditorCyan, unfocusedLabelColor = Color.Gray
-                            )
+                        val assigned = selectedKey.directionalOutputs[direction].orEmpty()
+                        val commandNames = listOf(
+                            "Text character" to "",
+                            "Space" to "@space",
+                            "Backspace" to "@backspace",
+                            "Enter" to "@enter",
+                            "Shift" to "@shift",
+                            "Symbols layer" to "@symbols",
+                            "Next keyboard layout" to "@switch_layout"
                         )
+                        var actionMenuExpanded by remember(selectedKey.id, direction) {
+                            mutableStateOf(false)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box {
+                                OutlinedButton(
+                                    onClick = { actionMenuExpanded = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("$title action: " + (commandNames.firstOrNull { it.second == assigned }?.first
+                                        ?: if (assigned.isBlank()) "Not assigned" else "Text: $assigned"))
+                                }
+                                DropdownMenu(
+                                    expanded = actionMenuExpanded,
+                                    onDismissRequest = { actionMenuExpanded = false }
+                                ) {
+                                    commandNames.forEach { (name, token) ->
+                                        DropdownMenuItem(
+                                            text = { Text(name) },
+                                            onClick = {
+                                                actionMenuExpanded = false
+                                                replaceSelected { key ->
+                                                    key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
+                                                        if (token.isBlank()) remove(direction) else put(direction, token)
+                                                    })
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            if (!assigned.startsWith("@")) {
+                                OutlinedTextField(
+                                    value = assigned,
+                                    onValueChange = { value ->
+                                        replaceSelected { key ->
+                                            key.copy(directionalOutputs = key.directionalOutputs.toMutableMap().apply {
+                                                if (value.isBlank()) remove(direction) else put(direction, value.take(32))
+                                            })
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("$title character or text") },
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                        focusedBorderColor = EditorPurple, unfocusedBorderColor = Color(0xFF414761),
+                                        focusedLabelColor = EditorCyan, unfocusedLabelColor = Color.Gray
+                                    )
+                                )
+                            }
+                        }
                     }
 
                     OutlinedButton(

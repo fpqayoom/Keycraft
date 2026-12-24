@@ -72,9 +72,21 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     config.repeatIntervalMs.toFloat(), 25f, 250f,
                     "Move left for faster repeating"
                 ) { value -> update { c -> c.copy(repeatIntervalMs = value.toLong()) } }
+                SettingSlider(
+                    "Space repeat interval", "${config.spaceRepeatIntervalMs} ms",
+                    config.spaceRepeatIntervalMs.toFloat(), 40f, 350f,
+                    "Controls how quickly a held directional Space action repeats"
+                ) { value -> update { c -> c.copy(spaceRepeatIntervalMs = value.toLong()) } }
+                SettingSlider(
+                    "Backspace repeat interval", "${config.backspaceRepeatIntervalMs} ms",
+                    config.backspaceRepeatIntervalMs.toFloat(), 25f, 200f,
+                    "Controls continuous deletion speed for directional Backspace"
+                ) { value -> update { c -> c.copy(backspaceRepeatIntervalMs = value.toLong()) } }
             }
 
             SettingsSection("KEY PREVIEW", "Visual feedback while pressing") {
+                SettingSwitch("Directional action preview", "Show the selected swipe direction and action while your finger is held",
+                    config.directionalPreviewEnabled) { update { c -> c.copy(directionalPreviewEnabled = it) } }
                 SettingSwitch("Popup preview", "Show an enlarged character above the pressed key",
                     config.keyPopupEnabled) { update { c -> c.copy(keyPopupEnabled = it) } }
                 SettingSwitch("Repeat when popup is off", "Keep long-press typing active even when key popups are hidden",
@@ -113,6 +125,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     config.maximumGestureDurationMs.toFloat(), 150f, 2000f,
                     "Maximum duration for a directional swipe"
                 ) { value -> update { c -> c.copy(maximumGestureDurationMs = value.toLong()) } }
+                SettingSlider(
+                    "Diagonal sensitivity", "${(config.diagonalRatio * 100).toInt()}%",
+                    config.diagonalRatio, 0.25f, 0.9f,
+                    "Controls how easily diagonal directions are selected"
+                ) { value -> update { c -> c.copy(diagonalRatio = value) } }
                 SettingSwitch("Fallback to tap", "Use the main character when a direction is unassigned",
                     config.fallbackToTapWhenUnassigned) {
                     update { c -> c.copy(fallbackToTapWhenUnassigned = it) }
