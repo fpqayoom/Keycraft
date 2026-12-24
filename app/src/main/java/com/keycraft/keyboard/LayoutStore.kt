@@ -178,5 +178,14 @@ object LayoutStore {
         }
     }
 
+    fun activateNext(context: Context): SavedKeyboardLayout {
+        val layouts = getLayouts(context)
+        val current = getActive(context)
+        val currentIndex = layouts.indexOfFirst { it.id == current.id }
+        val next = layouts[(currentIndex + 1).mod(layouts.size)]
+        setActive(context, next.id)
+        return next
+    }
+
     fun activePreset(context: Context): String = getActive(context).preset
 }
