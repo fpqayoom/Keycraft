@@ -9,6 +9,8 @@ import android.os.Looper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 
@@ -287,10 +289,26 @@ class KeyCraftKeyboardView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         swipeConfig = SwipeTypingSettings.load(context)
-        canvas.drawColor(bg.color)
+        val theme = KeyboardThemeStore.load(context)
+        bg.color = theme.backgroundColor
+        keyPaint.color = theme.keyColor
+        accentPaint.color = theme.accentColor
+        textPaint.color = theme.textColor
+        smallPaint.color = theme.secondaryTextColor
 
         val density = resources.displayMetrics.density
-        val gap = 5f * density
+        if (theme.gradientEnabled) {
+            bg.shader = LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                theme.backgroundColor, theme.gradientEndColor, Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+            bg.shader = null
+        } else {
+            canvas.drawColor(theme.backgroundColor)
+        }
+
+        val gap = theme.keySpacingDp * density
         val pad = 5f * density
         val top = 10f * density
         val rowHeight = (height - top - 12f * density) / 4.25f
@@ -337,10 +355,19 @@ class KeyCraftKeyboardView(
                 val accent = key.value in listOf(
                     "enter", "shift", "backspace", "symbols"
                 )
+                val keyRadius = theme.cornerRadiusDp * density
                 canvas.drawRoundRect(
-                    rect, 9f * density, 9f * density,
+                    rect, keyRadius, keyRadius,
                     if (accent) accentPaint else keyPaint
                 )
+                if (theme.borderWidthDp > 0f) {
+                    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
+                        style = Paint.Style.STROKE
+                        strokeWidth = theme.borderWidthDp * density
+                    }
+                    canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
+                }
 
                 val label = if (
                     key.value.length == 1 &&
@@ -356,13 +383,13 @@ class KeyCraftKeyboardView(
 
                 if (hasCornerActions && swipeConfig.showDirectionalHints) {
                     val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0xFFFFFFFF.toInt()
+                        color = theme.textColor
                         textAlign = Paint.Align.CENTER
                         textSize = (22f * density).coerceAtLeast(16f)
                         typeface = android.graphics.Typeface.DEFAULT
                     }
                     val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0xFFD7DCE8.toInt()
+                        color = theme.secondaryTextColor
                         textAlign = Paint.Align.CENTER
                         textSize = (12f * density).coerceAtLeast(9f)
                         typeface = android.graphics.Typeface.DEFAULT
@@ -440,10 +467,19 @@ class KeyCraftKeyboardView(
             val rect = RectF(x, bottomY, x + w, height - 7f * density)
             val accent = key.value == "enter" || key.value == "symbols"
 
+            val keyRadius = theme.cornerRadiusDp * density
             canvas.drawRoundRect(
-                rect, 9f * density, 9f * density,
+                rect, keyRadius, keyRadius,
                 if (accent) accentPaint else keyPaint
             )
+            if (theme.borderWidthDp > 0f) {
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = theme.borderWidthDp * density
+                }
+                canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
+            }
 
             val paint = if (key.label.length > 3) smallPaint else textPaint
             paint.textSize = if (key.label.length > 3) 23f * density else 32f * density
@@ -467,9 +503,9 @@ class KeyCraftKeyboardView(
             val topPopup = (previewRect.top - popupHeight - 7f * density)
                 .coerceAtLeast(3f * density)
             val popup = RectF(left, topPopup, left + popupWidth, topPopup + popupHeight)
-            val popupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414A70.toInt() }
+            val popupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accentColor }
             val popupText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFFFFFF.toInt()
+                color = theme.textColor
                 textAlign = Paint.Align.CENTER
                 textSize = 34f * density
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -499,10 +535,10 @@ class KeyCraftKeyboardView(
                     else -> activeDirectionalOutput.orEmpty()
                 }
                 val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xFF12182A.toInt()
+                    color = theme.keyColor
                 }
                 val previewText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xFFFFFFFF.toInt()
+                    color = theme.textColor
                     textAlign = Paint.Align.CENTER
                     textSize = 13f * density
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
