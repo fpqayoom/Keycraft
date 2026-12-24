@@ -2,6 +2,10 @@
 package com.keycraft.keyboard
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -59,6 +63,87 @@ class KeyCraftKeyboardView(
     private var downAt = 0L
     private var pressedKey: Key? = null
     private var swipeConfig = SwipeTypingSettings.load(context)
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private var repeatRunnable: Runnable? = null
+    private var repeatCount = 0
+    private var toneGenerator: ToneGenerator? = null
+    private var popupKey: Key? = null
+    private var popupBounds: RectF? = null
+
+    private fun refreshFeedbackConfig() {
+        swipeConfig = SwipeTypingSettings.load(context)
+        toneGenerator?.release()
+        toneGenerator = if (swipeConfig.keySoundEnabled && swipeConfig.keySoundVolume > 0) {
+            runCatching {
+                ToneGenerator(AudioManager.STREAM_SYSTEM, swipeConfig.keySoundVolume)
+            }.getOrNull()
+        } else null
+    }
+
+    private fun playKeyFeedback() {
+        if (swipeConfig.keySoundEnabled) {
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 35)
+        }
+        if (swipeConfig.vibrationEnabled || swipeConfig.hapticFeedback) {
+            performHapticFeedback(
+                android.view.HapticFeedbackConstants.KEYBOARD_TAP
+            )
+        }
+    }
+
+    private fun sendCharacter(text: String) {
+        if (text.isNotEmpty()) {
+            playKeyFeedback()
+            dispatch(KeyboardAction.Commit(text))
+        }
+    }
+
+    private fun sendKey(key: Key) {
+        when (key.value) {
+            "backspace" -> {
+                playKeyFeedback()
+                dispatch(KeyboardAction.Backspace)
+            }
+            "space" -> sendCharacter(" ")
+            else -> sendCharacter(if (shifted) key.value.uppercase() else key.value)
+        }
+        if (shifted && key.value !in listOf("shift", "symbols", "backspace")) {
+            shifted = false
+            invalidate()
+        }
+    }
+
+    private fun cancelRepeat() {
+        repeatRunnable?.let(repeatHandler::removeCallbacks)
+        repeatRunnable = null
+    }
+
+    private fun canRepeat(key: Key): Boolean =
+        key.kind == "normal" || key.value == "space" || key.value == "backspace"
+
+    private fun startRepeat(key: Key) {
+        if (!swipeConfig.keyRepeatEnabled || !canRepeat(key)) return
+        cancelRepeat()
+        val task = object : Runnable {
+            override fun run() {
+                if (pressedKey !== key) return
+                if (repeatCount == 0) sendKey(key)
+                else sendKey(key)
+                repeatCount++
+                invalidate()
+                repeatHandler.postDelayed(this, swipeConfig.repeatIntervalMs)
+            }
+        }
+        repeatRunnable = task
+        repeatHandler.postDelayed(task, swipeConfig.repeatStartDelayMs)
+    }
+
+    private fun showPressPopup(key: Key?) {
+        popupKey = if (swipeConfig.keyPopupEnabled) key else null
+        popupBounds = key?.let { target ->
+            hitBoxes.firstOrNull { it.second === target }?.first
+        }
+    }
 
     init {
         isFocusable = true
@@ -103,7 +188,17 @@ class KeyCraftKeyboardView(
         return rows
     }
 
-    fun refreshKeyboard() { invalidate() }
+    fun refreshKeyboard() {
+        refreshFeedbackConfig()
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelRepeat()
+        toneGenerator?.release()
+        toneGenerator = null
+        super.onDetachedFromWindow()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -258,37 +353,86 @@ class KeyCraftKeyboardView(
         }
 
         hitBoxes = boxes
+
+        // Enlarged key preview appears above the key being held.
+        val previewKey = popupKey
+        val previewRect = popupBounds
+        if (previewKey != null && previewRect != null) {
+            val popupWidth = 62f * density
+            val popupHeight = 66f * density
+            val left = (previewRect.centerX() - popupWidth / 2f)
+                .coerceIn(4f * density, width - popupWidth - 4f * density)
+            val topPopup = (previewRect.top - popupHeight - 7f * density)
+                .coerceAtLeast(3f * density)
+            val popup = RectF(left, topPopup, left + popupWidth, topPopup + popupHeight)
+            val popupPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414A70.toInt() }
+            val popupText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFFFFFF.toInt()
+                textAlign = Paint.Align.CENTER
+                textSize = 34f * density
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            canvas.drawRoundRect(popup, 12f * density, 12f * density, popupPaint)
+            val baseline = popup.centerY() - (popupText.ascent() + popupText.descent()) / 2f
+            canvas.drawText(previewKey.label.take(2), popup.centerX(), baseline, popupText)
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.action) {
+        when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
                 downY = event.y
                 downAt = android.os.SystemClock.uptimeMillis()
                 pressedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
-                swipeConfig = SwipeTypingSettings.load(context)
+                repeatCount = 0
+                refreshFeedbackConfig()
+                showPressPopup(pressedKey)
+                pressedKey?.let(::startRepeat)
+                invalidate()
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val key = pressedKey
+                if (key != null && key.kind == "normal" && repeatCount == 0) {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
+                    // A deliberate swipe cancels key-repeat so it remains a gesture,
+                    // not a held-key action.
+                    if (swipeConfig.enabled && distance >= threshold) {
+                        cancelRepeat()
+                        showPressPopup(null)
+                        invalidate()
+                    }
+                }
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
                 val key = pressedKey
+                val repeated = repeatCount > 0
+                cancelRepeat()
                 pressedKey = null
+                showPressPopup(null)
+                invalidate()
 
-                key?.let {
+                if (key != null && !repeated) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val elapsed = android.os.SystemClock.uptimeMillis() - downAt
                     val minDistance = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
-                    val isSwipe = swipeConfig.enabled && it.kind == "normal" && distance >= minDistance && elapsed <= swipeConfig.maximumGestureDurationMs
+                    val isSwipe = swipeConfig.enabled && key.kind == "normal" &&
+                        distance >= minDistance &&
+                        elapsed <= swipeConfig.maximumGestureDurationMs
                     if (isSwipe) {
                         val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        val output = it.directionalOutputs[direction.storageKey]
+                        val output = key.directionalOutputs[direction.storageKey]
                         if (!output.isNullOrEmpty()) {
-                            if (swipeConfig.hapticFeedback) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                            dispatch(KeyboardAction.Commit(output))
-                            if (shifted) { shifted = false; invalidate() }
+                            sendCharacter(output)
                             performClick()
                             return true
                         }
@@ -297,48 +441,44 @@ class KeyCraftKeyboardView(
                             return true
                         }
                     }
-                    when (it.value) {
+
+                    when (key.value) {
                         "shift" -> {
+                            playKeyFeedback()
                             shifted = !shifted
                             invalidate()
                         }
-
-                        "backspace" -> dispatch(KeyboardAction.Backspace)
-
-                        "enter" -> dispatch(KeyboardAction.Enter)
-
-                        "space" -> dispatch(KeyboardAction.Commit(" "))
-
+                        "backspace" -> sendKey(key)
+                        "enter" -> {
+                            playKeyFeedback()
+                            dispatch(KeyboardAction.Enter)
+                        }
+                        "space" -> sendKey(key)
                         "symbols" -> {
+                            playKeyFeedback()
                             symbols = !symbols
                             invalidate()
                         }
-
                         "switch_layout" -> {
+                            playKeyFeedback()
                             dispatch(KeyboardAction.SwitchLayout)
                             invalidate()
                         }
-
-                        else -> {
-                            val value = if (shifted) {
-                                it.value.uppercase()
-                            } else {
-                                it.value
-                            }
-                            dispatch(KeyboardAction.Commit(value))
-                            if (shifted) {
-                                shifted = false
-                                invalidate()
-                            }
-                        }
+                        else -> sendKey(key)
                     }
                 }
-
                 performClick()
                 return true
             }
 
-            MotionEvent.ACTION_CANCEL -> { pressedKey = null; return true }
+            MotionEvent.ACTION_CANCEL -> {
+                cancelRepeat()
+                pressedKey = null
+                repeatCount = 0
+                showPressPopup(null)
+                invalidate()
+                return true
+            }
         }
         return true
     }
