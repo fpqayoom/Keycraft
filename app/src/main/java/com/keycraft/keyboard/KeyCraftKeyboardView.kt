@@ -58,42 +58,26 @@ class KeyCraftKeyboardView(
     }
 
     private fun letterRows(): List<List<Key>> {
-        val preset = LayoutStore.activePreset(context)
-        activePreset = preset
-
-        return when (preset) {
-            "Compact" -> listOf(
-                "QWERTYUIOP".map { Key(it.toString(), it.lowercase()) },
-                "ASDFGHJKL".map { Key(it.toString(), it.lowercase()) },
-                listOf(Key("⇧", "shift", 1.2f, "special")) +
-                    "ZXCVBNM".map { Key(it.toString(), it.lowercase()) } +
-                    listOf(Key("⌫", "backspace", 1.2f, "special"))
-            )
-
-            "Split" -> listOf(
-                "QWERTY".map { Key(it.toString(), it.lowercase()) } +
-                    "UIOP".mapIndexed { index, ch ->
-                        Key(ch.toString(), ch.lowercase(), gapBefore = if (index == 0) 0.9f else 0f)
-                    },
-                "ASDFG".map { Key(it.toString(), it.lowercase()) } +
-                    "HJKL".mapIndexed { index, ch ->
-                        Key(ch.toString(), ch.lowercase(), gapBefore = if (index == 0) 0.9f else 0f)
-                    },
-                listOf(Key("⇧", "shift", 1.2f, "special")) +
-                    "ZXCV".map { Key(it.toString(), it.lowercase()) } +
-                    "BNM".mapIndexed { index, ch ->
-                        Key(ch.toString(), ch.lowercase(), gapBefore = if (index == 0) 0.9f else 0f)
-                    } +
-                    listOf(Key("⌫", "backspace", 1.2f, "special"))
-            )
-
-            else -> listOf(
-                "qwertyuiop".map { Key(it.uppercase(), it.toString()) },
-                "asdfghjkl".map { Key(it.uppercase(), it.toString()) },
-                listOf(Key("⇧", "shift", 1.25f, "special")) +
-                    "zxcvbnm".map { Key(it.uppercase(), it.toString()) } +
-                    listOf(Key("⌫", "backspace", 1.25f, "special"))
-            )
+        val layout = LayoutStore.getActive(context)
+        activePreset = layout.preset
+        return AdvancedKeyStore.get(context, layout).rows.map { row ->
+            row.map { editable ->
+                val actionValue = when (editable.behavior) {
+                    KeyBehavior.CHARACTER -> editable.output
+                    KeyBehavior.SPACE -> "space"
+                    KeyBehavior.BACKSPACE -> "backspace"
+                    KeyBehavior.ENTER -> "enter"
+                    KeyBehavior.SHIFT -> "shift"
+                    KeyBehavior.SYMBOLS -> "symbols"
+                    KeyBehavior.SWITCH_LAYOUT -> "switch_layout"
+                }
+                Key(
+                    label = editable.label,
+                    value = actionValue,
+                    weight = editable.width,
+                    kind = if (editable.behavior == KeyBehavior.CHARACTER) "normal" else "special"
+                )
+            }
         }
     }
 
@@ -235,6 +219,8 @@ class KeyCraftKeyboardView(
                             symbols = !symbols
                             invalidate()
                         }
+
+                        "switch_layout" -> dispatch(KeyboardAction.SwitchLayout)
 
                         else -> {
                             val value = if (shifted) {
