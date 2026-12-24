@@ -15,9 +15,9 @@ class KeyCraftImeService : InputMethodService() {
                     // Character keys and directional swipes must never submit
                     // Enter/newline. Only the dedicated Enter key may do that.
                     val safeText = action.text
-                        .replace("\\r", "")
-                        .replace("\\n", "")
-                        .filter { !it.isISOControl() || it == '\\t' }
+                        .replace("\r", "")
+                        .replace("\n", "")
+                        .filter { !it.isISOControl() || it == '\t' }
                     if (safeText.isNotEmpty()) connection.commitText(safeText, 1)
                 }
                 KeyboardAction.Backspace -> {
