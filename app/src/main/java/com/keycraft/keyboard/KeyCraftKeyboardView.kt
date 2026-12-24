@@ -521,7 +521,7 @@ class KeyCraftKeyboardView(
 
                 if (key != null) {
                     if (finalGesture && key.kind == "normal") {
-                        val output = finalOutput ?: repeatedDirectionOutput
+                        val output = finalOutput
                         if (output != null) {
                             // Flick = one character. Swipe-and-hold = repeats until release.
                             if (!repeated) sendCharacter(output)
