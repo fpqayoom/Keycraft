@@ -113,6 +113,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     config.maximumGestureDurationMs.toFloat(), 150f, 2000f,
                     "Maximum duration for a directional swipe"
                 ) { value -> update { c -> c.copy(maximumGestureDurationMs = value.toLong()) } }
+                SettingSlider(
+                    "Diagonal sensitivity", "${(config.diagonalRatio * 100).toInt()}%",
+                    config.diagonalRatio, 0.25f, 0.9f,
+                    "Controls how easily diagonal directions are selected"
+                ) { value -> update { c -> c.copy(diagonalRatio = value) } }
                 SettingSwitch("Fallback to tap", "Use the main character when a direction is unassigned",
                     config.fallbackToTapWhenUnassigned) {
                     update { c -> c.copy(fallbackToTapWhenUnassigned = it) }
