@@ -57,8 +57,8 @@ class KeyCraftKeyboardView(
     private var downX = 0f
     private var downY = 0f
     private var downAt = 0L
+    private var pressedKey: Key? = null
     private var swipeConfig = SwipeTypingSettings.load(context)
-    private val exampleDirectionalOutputs = mapOf("up_left" to "@", "up" to "1", "up_right" to "#", "left" to "!", "right" to "?", "down_left" to "$", "down" to "2", "down_right" to "&")
 
     init {
         isFocusable = true
@@ -227,14 +227,14 @@ class KeyCraftKeyboardView(
                 downX = event.x
                 downY = event.y
                 downAt = android.os.SystemClock.uptimeMillis()
+                pressedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
                 swipeConfig = SwipeTypingSettings.load(context)
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
-                val key = hitBoxes.firstOrNull {
-                    it.first.contains(event.x, event.y)
-                }?.second
+                val key = pressedKey
+                pressedKey = null
 
                 key?.let {
                     val dx = event.x - downX
@@ -245,12 +245,17 @@ class KeyCraftKeyboardView(
                     val isSwipe = swipeConfig.enabled && it.kind == "normal" && distance >= minDistance && elapsed <= swipeConfig.maximumGestureDurationMs
                     if (isSwipe) {
                         val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
-                        val output = it.directionalOutputs[direction.storageKey] ?: exampleDirectionalOutputs[direction.storageKey]
+                        val output = it.directionalOutputs[direction.storageKey]
                         if (!output.isNullOrEmpty()) {
                             if (swipeConfig.hapticFeedback) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                             dispatch(KeyboardAction.Commit(output))
                             if (shifted) { shifted = false; invalidate() }
-                            return@let
+                            performClick()
+                            return true
+                        }
+                        if (!swipeConfig.fallbackToTapWhenUnassigned) {
+                            performClick()
+                            return true
                         }
                     }
                     when (it.value) {
@@ -294,7 +299,7 @@ class KeyCraftKeyboardView(
                 return true
             }
 
-            MotionEvent.ACTION_CANCEL -> return true
+            MotionEvent.ACTION_CANCEL -> { pressedKey = null; return true }
         }
         return true
     }
