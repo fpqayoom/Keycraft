@@ -125,6 +125,7 @@ class KeyCraftKeyboardView(
 
     private fun startDirectionalRepeat(output: String) {
         if (!swipeConfig.keyRepeatEnabled || !swipeConfig.directionalRepeatEnabled) return
+        if (!swipeConfig.keyPopupEnabled && !swipeConfig.repeatWhenPopupHidden) return
         cancelRepeat()
         repeatCount = 0
         val task = object : Runnable {
@@ -143,6 +144,8 @@ class KeyCraftKeyboardView(
 
     private fun startRepeat(key: Key) {
         if (!swipeConfig.keyRepeatEnabled || !canRepeat(key)) return
+        // Popup visibility is independent from key repeat, just like Gboard.
+        if (!swipeConfig.keyPopupEnabled && !swipeConfig.repeatWhenPopupHidden) return
         cancelRepeat()
         val task = object : Runnable {
             override fun run() {
@@ -417,7 +420,6 @@ class KeyCraftKeyboardView(
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val key = pressedKey
                 val key = pressedKey
                 if (key != null && key.kind == "normal" && !gestureRecognized) {
                     val dx = event.x - downX
