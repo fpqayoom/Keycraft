@@ -21,7 +21,8 @@ private data class Key(
     val weight: Float = 1f,
     val kind: String = "normal",
     val gapBefore: Float = 0f,
-    val heightScale: Float = 1f
+    val heightScale: Float = 1f,
+    val directionalOutputs: Map<String, String> = emptyMap()
 )
 
 class KeyCraftKeyboardView(
@@ -53,6 +54,11 @@ class KeyCraftKeyboardView(
     private var symbols = false
     private var hitBoxes: List<Pair<RectF, Key>> = emptyList()
     private var activePreset = "QWERTY"
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var swipeConfig = SwipeTypingSettings.load(context)
+    private val exampleDirectionalOutputs = mapOf("up_left" to "@", "up" to "1", "up_right" to "#", "left" to "!", "right" to "?", "down_left" to "$", "down" to "2", "down_right" to "&")
 
     init {
         isFocusable = true
@@ -78,7 +84,8 @@ class KeyCraftKeyboardView(
                     value = actionValue,
                     weight = editable.width,
                     kind = if (editable.behavior == KeyBehavior.CHARACTER) "normal" else "special",
-                    heightScale = editable.height
+                    heightScale = editable.height,
+                    directionalOutputs = editable.directionalOutputs
                 )
             }
         }.toMutableList()
@@ -216,7 +223,13 @@ class KeyCraftKeyboardView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
-            MotionEvent.ACTION_DOWN -> return true
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                downAt = android.os.SystemClock.uptimeMillis()
+                swipeConfig = SwipeTypingSettings.load(context)
+                return true
+            }
 
             MotionEvent.ACTION_UP -> {
                 val key = hitBoxes.firstOrNull {
@@ -224,6 +237,22 @@ class KeyCraftKeyboardView(
                 }?.second
 
                 key?.let {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    val elapsed = android.os.SystemClock.uptimeMillis() - downAt
+                    val minDistance = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
+                    val isSwipe = swipeConfig.enabled && it.kind == "normal" && distance >= minDistance && elapsed <= swipeConfig.maximumGestureDurationMs
+                    if (isSwipe) {
+                        val direction = SwipeDirection.fromDelta(dx, dy, swipeConfig.diagonalRatio)
+                        val output = it.directionalOutputs[direction.storageKey] ?: exampleDirectionalOutputs[direction.storageKey]
+                        if (!output.isNullOrEmpty()) {
+                            if (swipeConfig.hapticFeedback) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            dispatch(KeyboardAction.Commit(output))
+                            if (shifted) { shifted = false; invalidate() }
+                            return@let
+                        }
+                    }
                     when (it.value) {
                         "shift" -> {
                             shifted = !shifted
