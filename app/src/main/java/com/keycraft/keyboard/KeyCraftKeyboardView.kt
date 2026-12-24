@@ -428,6 +428,9 @@ class KeyCraftKeyboardView(
         activeDirection = direction
         activeDirectionalOutput = output
         repeatCount = 0
+        if (swipeConfig.hapticFeedback) {
+            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        }
 
         if (output != null && swipeConfig.directionalRepeatEnabled) {
             startDirectionalRepeat(output)
@@ -487,7 +490,6 @@ class KeyCraftKeyboardView(
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0
                 val wasGesture = gestureRecognized
-                val repeatedDirectionOutput = activeDirectionalOutput
 
                 // Handle a very quick flick even if Android did not deliver a MOVE
                 // event at the exact recognition threshold.
