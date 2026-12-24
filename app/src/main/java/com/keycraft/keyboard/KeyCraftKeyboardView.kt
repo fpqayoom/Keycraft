@@ -478,6 +478,47 @@ class KeyCraftKeyboardView(
             val baseline = popup.centerY() - (popupText.ascent() + popupText.descent()) / 2f
             canvas.drawText(previewKey.label.take(2), popup.centerX(), baseline, popupText)
         }
+
+        if (swipeConfig.directionalPreviewEnabled && gestureRecognized &&
+            activeDirectionalOutput != null && pressedKey != null
+        ) {
+            val activeBounds = hitBoxes.firstOrNull { it.second === pressedKey }?.first
+            if (activeBounds != null) {
+                val directionLabel = activeDirection?.name?.replace("_", " ") ?: "SWIPE"
+                val actionLabel = when (activeDirectionalOutput) {
+                    "@space" -> "SPACE"
+                    "@backspace" -> "BACKSPACE"
+                    "@enter" -> "ENTER"
+                    "@shift" -> "SHIFT"
+                    "@symbols" -> "SYMBOLS"
+                    "@switch_layout" -> "NEXT LAYOUT"
+                    "@tab" -> "TAB"
+                    "@select_all" -> "SELECT ALL"
+                    "@copy" -> "COPY"
+                    "@paste" -> "PASTE"
+                    else -> activeDirectionalOutput.orEmpty()
+                }
+                val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFF12182A.toInt()
+                }
+                val previewText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFFFFFFFF.toInt()
+                    textAlign = Paint.Align.CENTER
+                    textSize = 13f * density
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                val bubbleWidth = (actionLabel.length.coerceAtMost(16) * 9f + 38f) * density
+                val bubbleHeight = 44f * density
+                val left = (activeBounds.centerX() - bubbleWidth / 2f)
+                    .coerceIn(4f * density, width - bubbleWidth - 4f * density)
+                val topBubble = (activeBounds.top - bubbleHeight - 8f * density)
+                    .coerceAtLeast(3f * density)
+                val bubble = RectF(left, topBubble, left + bubbleWidth, topBubble + bubbleHeight)
+                canvas.drawRoundRect(bubble, 12f * density, 12f * density, previewPaint)
+                val baseline = bubble.centerY() - (previewText.ascent() + previewText.descent()) / 2f
+                canvas.drawText(directionLabel + " · " + actionLabel, bubble.centerX(), baseline, previewText)
+            }
+        }
     }
 
     private fun resolveDirectionalOutput(key: Key, dx: Float, dy: Float): Pair<SwipeDirection, String?> {
