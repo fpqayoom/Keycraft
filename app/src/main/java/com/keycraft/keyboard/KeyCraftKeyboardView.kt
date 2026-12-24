@@ -80,20 +80,20 @@ class KeyCraftKeyboardView(
         } else null
     }
 
-    private fun playKeyFeedback() {
+    private fun playKeyFeedback(includeVibration: Boolean = true) {
         if (swipeConfig.keySoundEnabled) {
             toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 35)
         }
-        if (swipeConfig.vibrationEnabled) {
+        if (includeVibration && swipeConfig.vibrationEnabled) {
             performHapticFeedback(
                 android.view.HapticFeedbackConstants.KEYBOARD_TAP
             )
         }
     }
 
-    private fun sendCharacter(text: String) {
+    private fun sendCharacter(text: String, includeVibration: Boolean = true) {
         if (text.isNotEmpty()) {
-            playKeyFeedback()
+            playKeyFeedback(includeVibration)
             dispatch(KeyboardAction.Commit(text))
         }
     }
@@ -435,7 +435,7 @@ class KeyCraftKeyboardView(
                             if (swipeConfig.hapticFeedback) {
                                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                             }
-                            sendCharacter(output)
+                            sendCharacter(output, includeVibration = false)
                             performClick()
                             return true
                         }
