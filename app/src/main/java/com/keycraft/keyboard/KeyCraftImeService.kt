@@ -89,17 +89,12 @@ class KeyCraftImeService : InputMethodService() {
 
     private fun applySuggestion(word: String) {
         val connection = currentInputConnection ?: return
-        if (composingWord.isNotEmpty()) {
-            connection.setComposingText(word, 1)
-            connection.commitText(word, 1)
-            lastCommittedWord = word
-            SmartTypingEngine.recordWord(this, word, previousWords)
-            composingWord = ""
-        } else {
-            connection.commitText("$word ", 1)
-            lastCommittedWord = word
-            SmartTypingEngine.recordWord(this, word, previousWords)
-        }
+        // A tapped completion/correction replaces the composing word and finishes it
+        // with one space, matching normal keyboard suggestion behavior.
+        connection.commitText("$word ", 1)
+        lastCommittedWord = word
+        SmartTypingEngine.recordWord(this, word, previousWords)
+        composingWord = ""
         previousWords = (previousWords + " " + word).trim().split(Regex("\\s+"))
             .takeLast(2).joinToString(" ")
         updateSuggestions()

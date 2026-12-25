@@ -95,7 +95,7 @@ object SmartTypingEngine {
         plastic plate play player pleasant please pleasure plenty plus pocket point police policy political
         politics poor popular population position positive possible possibly post potential power powerful
         practice prepare present president pressure pretty prevent previous price primary print private
-        probably problem process produce product production professional professor profile program project
+        probably problem process produce product production prediction predict predictive predictor predicted professional professor profile program project
         promise promote proof proper properly property protect protection proud prove provide public publish
         pull purpose push put quality question quick quickly quiet quite race radio raise range rapid rare
         rate rather reach react read reader ready real reality realize really reason reasonable receive recent
@@ -155,7 +155,7 @@ object SmartTypingEngine {
         "tomorow" to "tomorrow", "wich" to "which", "becouse" to "because",
         "freind" to "friend", "thier" to "their", "agian" to "again", "alot" to "a lot",
         "writting" to "writing", "comming" to "coming", "untill" to "until",
-        "langauge" to "language", "teached" to "taught", "wierd" to "weird"
+        "langauge" to "language", "predition" to "prediction", "teached" to "taught", "wierd" to "weird"
     )
 
     private val nextWords = mapOf(
@@ -243,7 +243,10 @@ object SmartTypingEngine {
         val fallback = nextWords[contextWords.takeLast(2).joinToString(" ")]
             ?: contextWords.lastOrNull()?.let { nextWords[it] }
             ?: emptyList()
-        return (learned + fallback)
+        val generalFallback = if (fallback.isEmpty() && learned.isEmpty())
+            listOf("the", "to", "and", "you", "a", "is", "for", "with")
+        else emptyList()
+        return (learned + fallback + generalFallback)
             .distinct()
             .filter { it !in contextWords }
             .sortedWith(compareByDescending<String> { learned.indexOf(it).let { i -> if (i < 0) 0 else 100 - i } }
