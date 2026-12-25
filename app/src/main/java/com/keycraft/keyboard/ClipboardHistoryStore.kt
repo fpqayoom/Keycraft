@@ -22,7 +22,7 @@ object ClipboardHistoryStore {
 
     fun pasteMode(context: Context): ClipboardPasteMode {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(MODE, ClipboardPasteMode.SUGGESTION_BAR.name)
+            .getString(MODE, ClipboardPasteMode.DIRECT_INPUT.name)
         return runCatching { ClipboardPasteMode.valueOf(saved ?: "") }
             .getOrDefault(ClipboardPasteMode.SUGGESTION_BAR)
     }

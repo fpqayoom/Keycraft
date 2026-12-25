@@ -44,11 +44,25 @@ object KeyCraftBackup {
                 !it.name.contains("clipboard", ignoreCase = true)
         }.orEmpty()
         require(files.isNotEmpty()) { "No KeyCraft settings were found." }
-        val manifest = JSONObject()
-            .put("app", BACKUP_MAGIC)
-            .put("version", BACKUP_VERSION)
-            .put("createdAt", System.currentTimeMillis())
-            .put("files", JSONArray(files.map { it.name }))
+        val backgroundAssets = mutableListOf<Pair<String, ByteArray>>()
+        val themePrefs = files.firstOrNull { it.name == "keycraft_keyboard_theme.xml" }
+        if (themePrefs != null) {
+            val xml = themePrefs.readText(Charsets.UTF_8)
+            val savedUri = Regex("""<string name="background_image">(.*?)</string>""").find(xml)
+                ?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+            if (!savedUri.isNullOrBlank()) runCatching {
+                context.contentResolver.openInputStream(Uri.parse(savedUri))?.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size <= 6 * 1024 * 1024) { "Theme background image is too large." }
+                    backgroundAssets += savedUri to bytes
+                }
+            }
+        }
+        val manifest = JSONObject().put("app", BACKUP_MAGIC).put("version", BACKUP_VERSION)
+            .put("createdAt", System.currentTimeMillis()).put("files", JSONArray(files.map { it.name }))
+            .put("backgroundAssets", JSONArray(backgroundAssets.mapIndexed { index, pair ->
+                JSONObject().put("uri", pair.first).put("entry", "backgrounds/theme-background-$index.bin")
+            }))
         context.contentResolver.openOutputStream(uri)?.use { raw ->
             ZipOutputStream(raw).use { zip ->
                 zip.putNextEntry(ZipEntry("manifest.json"))
@@ -57,6 +71,11 @@ object KeyCraftBackup {
                 files.forEach { file ->
                     zip.putNextEntry(ZipEntry("preferences/${file.name}"))
                     file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+                backgroundAssets.forEachIndexed { index, pair ->
+                    zip.putNextEntry(ZipEntry("backgrounds/theme-background-$index.bin"))
+                    zip.write(pair.second)
                     zip.closeEntry()
                 }
             }
@@ -73,7 +92,8 @@ object KeyCraftBackup {
                     if (entry.isDirectory) continue
                     require(entry.name == "manifest.json" ||
                         (entry.name.startsWith("preferences/") &&
-                            entry.name.substringAfterLast('/').matches(Regex("keycraft_[A-Za-z0-9_]+\\.xml")))) {
+                            entry.name.substringAfterLast('/').matches(Regex("keycraft_[A-Za-z0-9_]+\\.xml"))) ||
+                        entry.name.matches(Regex("backgrounds/theme-background-[0-9]+\\.bin"))) {
                         "Backup contains an unsupported file."
                     }
                     val bytes = zip.readBytes()
@@ -89,6 +109,21 @@ object KeyCraftBackup {
         require(manifest.optString("app") == BACKUP_MAGIC) { "This is not a KeyCraft backup." }
         require(manifest.optInt("version") == BACKUP_VERSION) { "This backup version is not supported." }
         val names = manifest.optJSONArray("files") ?: error("Backup file list is missing.")
+        val restoredBackgroundUris = mutableMapOf<String, String>()
+        val assets = manifest.optJSONArray("backgroundAssets") ?: JSONArray()
+        val themeDir = java.io.File(context.filesDir, "theme_backgrounds")
+        if (assets.length() > 0 && !themeDir.exists()) require(themeDir.mkdirs()) { "Could not prepare theme image storage." }
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            val oldUri = asset.getString("uri")
+            val entryName = asset.getString("entry")
+            require(entryName.matches(Regex("backgrounds/theme-background-[0-9]+\\.bin"))) { "Backup image name is invalid." }
+            val imageBytes = entries[entryName] ?: error("Backup is missing its theme background image.")
+            require(imageBytes.size <= 6 * 1024 * 1024) { "Theme background image is too large." }
+            val targetImage = java.io.File(themeDir, "restored-background-$i.bin")
+            targetImage.writeBytes(imageBytes)
+            restoredBackgroundUris[oldUri] = Uri.fromFile(targetImage).toString()
+        }
         val prefsDir = java.io.File(context.applicationInfo.dataDir, "shared_prefs")
         if (!prefsDir.exists()) require(prefsDir.mkdirs()) { "Could not prepare settings storage." }
         var restored = 0
@@ -96,7 +131,17 @@ object KeyCraftBackup {
             val name = names.optString(i)
             require(name.matches(Regex("keycraft_[A-Za-z0-9_]+\\.xml")) &&
                 !name.contains("clipboard", ignoreCase = true)) { "Backup file name is invalid." }
-            val bytes = entries["preferences/$name"] ?: error("Backup is missing $name.")
+            var bytes = entries["preferences/$name"] ?: error("Backup is missing $name.")
+            if (name == "keycraft_keyboard_theme.xml" && restoredBackgroundUris.isNotEmpty()) {
+                var xml = String(bytes, Charsets.UTF_8)
+                for ((oldUri, newUri) in restoredBackgroundUris) {
+                    val oldEscaped = oldUri.replace("&", "&amp;")
+                    val newEscaped = newUri.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    xml = xml.replace("<string name=\"background_image\">$oldEscaped</string>",
+                        "<string name=\"background_image\">$newEscaped</string>")
+                }
+                bytes = xml.toByteArray(Charsets.UTF_8)
+            }
             val target = java.io.File(prefsDir, name)
             val temp = java.io.File(prefsDir, "$name.restore")
             temp.writeBytes(bytes)

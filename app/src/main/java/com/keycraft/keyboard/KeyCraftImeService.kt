@@ -13,6 +13,7 @@ class KeyCraftImeService : InputMethodService() {
     private var undoCorrected: String? = null
     private var clipboardPickerOpen = false
     private var clipboardManager: ClipboardManager? = null
+    private var pendingDirectClipboardText: String? = null
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     override fun onCreate() {
@@ -44,9 +45,13 @@ class KeyCraftImeService : InputMethodService() {
         // Direct-input mode is opt-in. It only pastes while this IME still has
         // a live focused editor connection; otherwise the item remains in history.
         if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
-            currentInputConnection?.commitText(text, 1)
-            currentInputConnection?.finishComposingText()
-            composingWord = ""
+            val connection = currentInputConnection
+            if (connection != null) {
+                connection.commitText(text, 1)
+                connection.finishComposingText()
+                composingWord = ""
+                pendingDirectClipboardText = null
+            } else pendingDirectClipboardText = text
         }
     }
 
@@ -209,6 +214,13 @@ class KeyCraftImeService : InputMethodService() {
         keyboardView?.refreshKeyboard()
         applyFloatingWindow()
         updateSuggestions()
+        if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
+            pendingDirectClipboardText?.let { text ->
+                currentInputConnection?.commitText(text, 1)
+                currentInputConnection?.finishComposingText()
+                pendingDirectClipboardText = null
+            }
+        }
     }
 
 
@@ -221,7 +233,7 @@ class KeyCraftImeService : InputMethodService() {
         val width = if (config.enabled) {
             (metrics.widthPixels * config.widthPercent / 100f).toInt()
         } else metrics.widthPixels
-        val height = (if (config.enabled) 310f else 270f) * density
+        val height = (if (config.enabled) 310f * config.heightPercent / 100f else 270f) * density
         val params = win.attributes
         if (config.enabled) {
             params.gravity = android.view.Gravity.TOP or android.view.Gravity.START
@@ -245,7 +257,7 @@ class KeyCraftImeService : InputMethodService() {
         val density = resources.displayMetrics.density
         val maxX = (resources.displayMetrics.widthPixels -
             resources.displayMetrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(0)
-        val maxY = (resources.displayMetrics.heightPixels - 310f * density).toInt().coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - 310f * config.heightPercent / 100f * density).toInt().coerceAtLeast(0)
         val next = config.copy(
             x = (config.x + dx.toInt()).coerceIn(0, maxX),
             y = (config.y + dy.toInt()).coerceIn(0, maxY)

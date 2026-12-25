@@ -488,7 +488,7 @@ class KeyCraftKeyboardView(
                     "enter", "shift", "backspace", "symbols"
                 )
                 val keyRadius = theme.cornerRadiusDp * density
-                val animating = animationConfig.enabled && animationKey === key
+                val animating = animationConfig.enabled && animationKey?.value == key.value && animationKey?.kind == key.kind
                 val progress = if (animating) pressProgress else 0f
                 val drawRect = RectF(rect)
                 if (animating && animationConfig.style == KeyPressAnimationStyle.SCALE) {

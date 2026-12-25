@@ -74,6 +74,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     floating.widthPercent.toFloat(), 60f, 100f,
                     "Adjust the floating keyboard width"
                 ) { value -> saveFloating(floating.copy(widthPercent = value.toInt())) }
+                SettingSlider(
+                    "Floating keyboard height", "${floating.heightPercent}%",
+                    floating.heightPercent.toFloat(), 70f, 150f,
+                    "Resize the floating keyboard vertically"
+                ) { value -> saveFloating(floating.copy(heightPercent = value.toInt())) }
                 TextButton(onClick = {
                     saveFloating(floating.copy(x = 12, y = 220))
                 }) { Text("Reset floating position") }
