@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.PointF
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.view.MotionEvent
@@ -91,6 +92,7 @@ class KeyCraftKeyboardView(
     private var suggestionBoxes: List<Pair<RectF, String>> = emptyList()
     private var pressedSuggestion: String? = null
     private val glidePath = mutableListOf<String>()
+    private val glidePoints = mutableListOf<PointF>()
     private var glideRecognized = false
 
     fun setSuggestions(words: List<String>) {
@@ -562,6 +564,55 @@ class KeyCraftKeyboardView(
 
         hitBoxes = boxes
 
+        // Live glide visualization: draw the finger trail above the keys so
+        // users can see exactly which route the keyboard is tracking.
+        if (swipeConfig.glideTypingEnabled && glidePoints.isNotEmpty()) {
+            val densityForTrail = resources.displayMetrics.density
+            val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.accentColor
+                style = Paint.Style.STROKE
+                strokeWidth = 5f * densityForTrail
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                alpha = 235
+            }
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.accentColor
+                style = Paint.Style.STROKE
+                strokeWidth = 12f * densityForTrail
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                alpha = 65
+            }
+            if (glidePoints.size > 1) {
+                val trail = android.graphics.Path().apply {
+                    moveTo(glidePoints.first().x, glidePoints.first().y)
+                    glidePoints.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                canvas.drawPath(trail, glowPaint)
+                canvas.drawPath(trail, trailPaint)
+            }
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.textColor
+                style = Paint.Style.FILL
+            }
+            glidePoints.forEachIndexed { index, point ->
+                canvas.drawCircle(point.x, point.y, (if (index == glidePoints.lastIndex) 7f else 4f) * densityForTrail, dotPaint)
+            }
+            val pathLabel = glidePath.joinToString("").take(22)
+            if (pathLabel.isNotEmpty()) {
+                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.textColor
+                    textAlign = Paint.Align.CENTER
+                    textSize = 14f * densityForTrail
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setShadowLayer(4f * densityForTrail, 0f, 1f * densityForTrail, 0xCC000000.toInt())
+                }
+                val labelY = (glidePoints.first().y - 22f * densityForTrail).coerceAtLeast(16f * densityForTrail)
+                canvas.drawText(pathLabel, glidePoints.first().x, labelY, labelPaint)
+            }
+        }
+
         // Enlarged key preview appears above the key being held.
         val previewKey = popupKey
         val previewRect = popupBounds
@@ -664,9 +715,13 @@ class KeyCraftKeyboardView(
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
                 glidePath.clear()
+                glidePoints.clear()
                 glideRecognized = false
-                pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
-                    ?.let { glidePath.add(it.value.lowercase()) }
+                pressedKey?.takeIf { swipeConfig.glideTypingEnabled && it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
+                    ?.let {
+                        glidePath.add(it.value.lowercase())
+                        glidePoints.add(PointF(event.x, event.y))
+                    }
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null
@@ -681,6 +736,7 @@ class KeyCraftKeyboardView(
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
                 if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                    glidePoints.add(PointF(event.x, event.y))
                     val crossed = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
                     if (crossed != null && crossed.kind == "normal" &&
                         crossed.value.length == 1 && crossed.value[0].isLetter()) {
@@ -692,9 +748,9 @@ class KeyCraftKeyboardView(
                             gestureRecognized = false
                             activeDirectionalOutput = null
                             showPressPopup(null)
-                            invalidate()
                         }
                     }
+                    invalidate()
                 }
                 if (!glideRecognized && key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
@@ -734,6 +790,7 @@ class KeyCraftKeyboardView(
                     cancelRepeat()
                     pressedKey = null
                     glidePath.clear()
+                    glidePoints.clear()
                     glideRecognized = false
                     gestureRecognized = false
                     activeDirectionalOutput = null
@@ -829,6 +886,7 @@ class KeyCraftKeyboardView(
                 pressedKey = null
                 pressedSuggestion = null
                 glidePath.clear()
+                glidePoints.clear()
                 glideRecognized = false
                 repeatCount = 0
                 gestureRecognized = false
