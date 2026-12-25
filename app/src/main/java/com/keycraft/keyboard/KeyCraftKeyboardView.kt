@@ -20,7 +20,7 @@ import android.view.View
 
 sealed class KeyboardAction {
     data class Commit(val text: String) : KeyboardAction()
-    data class GlideWord(val word: String) : KeyboardAction()
+    data class GlideCandidates(val words: List<String>) : KeyboardAction()
     data object Backspace : KeyboardAction()
     data object Enter : KeyboardAction()
     data object SwitchLayout : KeyboardAction()
@@ -730,7 +730,7 @@ class KeyCraftKeyboardView(
                     return true
                 }
                 if (glideRecognized && glidePath.size >= 2) {
-                    val word = glidePath.joinToString("")
+                    val path = glidePath.joinToString("")
                     cancelRepeat()
                     pressedKey = null
                     glidePath.clear()
@@ -739,7 +739,9 @@ class KeyCraftKeyboardView(
                     activeDirectionalOutput = null
                     showPressPopup(null)
                     playKeyFeedback()
-                    dispatch(KeyboardAction.GlideWord(word))
+                    dispatch(KeyboardAction.GlideCandidates(
+                        SmartTypingEngine.decodeGlidePath(context, path)
+                    ))
                     invalidate()
                     performClick()
                     return true

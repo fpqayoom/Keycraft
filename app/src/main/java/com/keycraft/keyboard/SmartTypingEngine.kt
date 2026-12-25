@@ -235,6 +235,46 @@ object SmartTypingEngine {
         return candidates.take(3)
     }
 
+    /**
+     * Converts the sequence of keys crossed by a glide into likely dictionary words.
+     * Low-confidence paths are rejected instead of being inserted as random letters.
+     */
+    fun decodeGlidePath(context: Context, rawPath: String): List<String> {
+        val path = rawPath.lowercase().filter { it in 'a'..'z' }
+            .fold(StringBuilder()) { out, ch ->
+                if (out.isEmpty() || out.last() != ch) out.append(ch)
+                out
+            }.toString()
+        if (path.length !in 2..18) return emptyList()
+
+        val personal = loadWords(context)
+        val learned = loadFrequencies(context)
+        val candidates = (dictionary + personal + learned.keys)
+            .asSequence()
+            .filter { it.length in 2..16 }
+            .distinct()
+            .mapNotNull { word ->
+                val cutoff = maxOf(2, path.length / 3)
+                val distance = editDistance(path, word.lowercase(), cutoff)
+                if (distance > cutoff) null
+                else Triple(word, distance, learned[word.lowercase()] ?: 0)
+            }
+            .sortedWith(compareBy<Triple<String, Int, Int>> { it.second }
+                .thenByDescending { it.third }
+                .thenBy { it.first.length })
+            .take(3)
+            .toList()
+
+        if (candidates.isEmpty()) return emptyList()
+        val best = candidates.first()
+        val maxDistance = maxOf(2, path.length / 3)
+        // Avoid making confident-looking guesses from arbitrary finger movement.
+        if (best.second > maxDistance || best.second.toFloat() / maxOf(path.length, best.first.length) > 0.38f) {
+            return emptyList()
+        }
+        return candidates.map { it.first.replaceFirstChar { ch -> ch.uppercase() } }
+    }
+
     fun emojiSuggestions(prefix: String): List<String> {
         val key = prefix.trim().lowercase()
         if (key.length < 3) return emptyList()
