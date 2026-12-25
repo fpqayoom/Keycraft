@@ -210,7 +210,7 @@ object SmartTypingEngine {
         val personal = if (config.personalDictionaryEnabled) loadWords(context) else emptySet()
         val clean = prefix.trim()
         if (clean.isEmpty()) {
-            if (!config.nextWordEnabled) return emptyList()
+            if (!config.nextWordEnabled || previousWords.isBlank()) return emptyList()
             return nextWordSuggestions(context, previousWords, personal).take(3)
         }
 
@@ -239,10 +239,11 @@ object SmartTypingEngine {
         if (!config.nextWordEnabled) return emptyList()
         val learned = if (config.personalizedLearningEnabled) loadNextWords(context, previousWords) else emptyList()
         val contextWords = previousWords.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (contextWords.isEmpty()) return emptyList()
         val fallback = nextWords[contextWords.takeLast(2).joinToString(" ")]
             ?: contextWords.lastOrNull()?.let { nextWords[it] }
             ?: emptyList()
-        return (learned + fallback + listOf("the", "to", "and", "you", "a", "is", "for", "with"))
+        return (learned + fallback)
             .distinct()
             .filter { it !in contextWords }
             .sortedWith(compareByDescending<String> { learned.indexOf(it).let { i -> if (i < 0) 0 else 100 - i } }
