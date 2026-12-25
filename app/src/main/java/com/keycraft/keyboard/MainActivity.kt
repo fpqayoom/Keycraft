@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -78,6 +79,7 @@ private fun KeyCraftHome(
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showSmartTyping by remember { mutableStateOf(false) }
+    var showClipboardManager by remember { mutableStateOf(false) }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
@@ -91,6 +93,10 @@ private fun KeyCraftHome(
 
     if (showSmartTyping) {
         SmartTypingSettingsScreen(onBack = { showSmartTyping = false })
+        return
+    }
+    if (showClipboardManager) {
+        ClipboardManagerScreen(onBack = { showClipboardManager = false })
         return
     }
 
@@ -236,6 +242,14 @@ private fun KeyCraftHome(
                 title = "Smart Typing",
                 subtitle = "Suggestions, autocorrect & personal dictionary",
                 onClick = { showSmartTyping = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.ContentCopy,
+                title = "Clipboard Manager",
+                subtitle = "Recent copied text, pinned items & cleanup",
+                onClick = { showClipboardManager = true }
             )
 
             Spacer(Modifier.weight(1f))

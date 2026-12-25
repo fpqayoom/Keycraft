@@ -29,6 +29,7 @@ sealed class KeyboardAction {
     data object SelectAll : KeyboardAction()
     data object Copy : KeyboardAction()
     data object Paste : KeyboardAction()
+    data object OpenClipboard : KeyboardAction()
 }
 
 private data class Key(
@@ -91,6 +92,8 @@ class KeyCraftKeyboardView(
     private var suggestions: List<String> = emptyList()
     private var suggestionBoxes: List<Pair<RectF, String>> = emptyList()
     private var pressedSuggestion: String? = null
+    private var clipboardButtonBounds: RectF? = null
+    private var clipboardButtonPressed = false
     private val glidePath = mutableListOf<String>()
     private val glidePoints = mutableListOf<PointF>()
     private var glideRecognized = false
@@ -357,15 +360,30 @@ class KeyCraftKeyboardView(
         val rowHeight = (height - top - 12f * density) / 4.25f
 
         val suggestionRects = mutableListOf<Pair<RectF, String>>()
+        val barTop = 5f * density
+        val barBottom = 42f * density
+        val clipboardRect = RectF(4f * density, barTop, 44f * density, barBottom)
+        clipboardButtonBounds = clipboardRect
+        val clipboardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (clipboardButtonPressed) theme.accentColor else theme.keyColor
+        }
+        canvas.drawRoundRect(clipboardRect, 9f * density, 9f * density, clipboardPaint)
+        val clipboardText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.textColor
+            textAlign = Paint.Align.CENTER
+            textSize = 21f * density
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val clipboardBaseline = clipboardRect.centerY() - (clipboardText.ascent() + clipboardText.descent()) / 2f
+        canvas.drawText("▣", clipboardRect.centerX(), clipboardBaseline, clipboardText)
         if (suggestions.isNotEmpty()) {
-            val barTop = 5f * density
-            val barBottom = 42f * density
-            val slotWidth = width.toFloat() / suggestions.size
+            val left = 48f * density
+            val slotWidth = (width.toFloat() - left) / suggestions.size
             suggestions.forEachIndexed { index, word ->
                 val rect = RectF(
-                    index * slotWidth + 3f * density,
+                    left + index * slotWidth + 3f * density,
                     barTop,
-                    (index + 1) * slotWidth - 3f * density,
+                    left + (index + 1) * slotWidth - 3f * density,
                     barBottom
                 )
                 val suggestionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -710,8 +728,9 @@ class KeyCraftKeyboardView(
                 downX = event.x
                 downY = event.y
                 downAt = android.os.SystemClock.uptimeMillis()
-                pressedSuggestion = suggestionBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
-                pressedKey = if (pressedSuggestion == null)
+                clipboardButtonPressed = clipboardButtonBounds?.contains(event.x, event.y) == true
+                pressedSuggestion = if (clipboardButtonPressed) null else suggestionBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                pressedKey = if (pressedSuggestion == null && !clipboardButtonPressed)
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
                 glidePath.clear()
@@ -789,6 +808,15 @@ class KeyCraftKeyboardView(
                 val key = pressedKey
                 val suggestion = pressedSuggestion
                 pressedSuggestion = null
+                val openClipboard = clipboardButtonPressed &&
+                    (clipboardButtonBounds?.contains(event.x, event.y) == true)
+                clipboardButtonPressed = false
+                if (openClipboard) {
+                    dispatch(KeyboardAction.OpenClipboard)
+                    invalidate()
+                    performClick()
+                    return true
+                }
                 if (suggestion != null) {
                     glidePath.clear()
                     glidePoints.clear()
@@ -903,6 +931,7 @@ class KeyCraftKeyboardView(
                 cancelRepeat()
                 pressedKey = null
                 pressedSuggestion = null
+                clipboardButtonPressed = false
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false

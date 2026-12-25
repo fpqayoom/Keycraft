@@ -3,6 +3,7 @@ package com.keycraft.keyboard
 import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.content.ClipboardManager
 
 class KeyCraftImeService : InputMethodService() {
     private var keyboardView: KeyCraftKeyboardView? = null
@@ -10,6 +11,43 @@ class KeyCraftImeService : InputMethodService() {
     private var previousWords = ""
     private var undoOriginal: String? = null
     private var undoCorrected: String? = null
+    private var clipboardPickerOpen = false
+    private var clipboardManager: ClipboardManager? = null
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
+
+    override fun onCreate() {
+        super.onCreate()
+        clipboardManager = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
+    }
+
+    private fun isSensitiveEditor(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        val inputClass = info.inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and android.text.InputType.TYPE_MASK_VARIATION
+        return (inputClass == android.text.InputType.TYPE_CLASS_TEXT && variation in setOf(
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )) || (inputClass == android.text.InputType.TYPE_CLASS_NUMBER &&
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD) ||
+            (android.os.Build.VERSION.SDK_INT >= 26 &&
+                info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+    }
+
+    private fun captureClipboardText() {
+        if (isSensitiveEditor()) return
+        val clip = clipboardManager?.primaryClip ?: return
+        if (clip.itemCount <= 0) return
+        val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
+        ClipboardHistoryStore.add(this, text)
+    }
+
+    override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        clipboardManager = null
+        super.onDestroy()
+    }
 
     override fun onCreateInputView(): View {
         return KeyCraftKeyboardView(this, { action -> handleAction(action) }, { word ->
@@ -21,6 +59,10 @@ class KeyCraftImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         when (action) {
             is KeyboardAction.Commit -> handleTypedText(action.text)
+            KeyboardAction.OpenClipboard -> {
+                clipboardPickerOpen = true
+                keyboardView?.setSuggestions(ClipboardHistoryStore.items(this).take(3).map { it.text })
+            }
             is KeyboardAction.GlideCandidates -> {
                 keyboardView?.setSuggestions(action.words.take(3))
             }
@@ -103,6 +145,14 @@ class KeyCraftImeService : InputMethodService() {
 
     private fun applySuggestion(word: String) {
         val connection = currentInputConnection ?: return
+        if (clipboardPickerOpen) {
+            connection.commitText(word, 1)
+            connection.finishComposingText()
+            composingWord = ""
+            clipboardPickerOpen = false
+            updateSuggestions()
+            return
+        }
         if (word == "↶ Undo" && undoOriginal != null && undoCorrected != null) {
             connection.deleteSurroundingText(undoCorrected!!.length + 1, 0)
             connection.commitText("$undoOriginal ", 1)
@@ -145,6 +195,7 @@ class KeyCraftImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         composingWord = ""
         previousWords = ""
+        clipboardPickerOpen = false
         lastCommittedWord = ""
         undoOriginal = null
         undoCorrected = null
