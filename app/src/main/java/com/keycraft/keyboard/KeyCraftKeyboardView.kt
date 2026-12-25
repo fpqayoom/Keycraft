@@ -566,7 +566,7 @@ class KeyCraftKeyboardView(
 
         // Live glide visualization: draw the finger trail above the keys so
         // users can see exactly which route the keyboard is tracking.
-        if (swipeConfig.glideTypingEnabled && glidePoints.isNotEmpty()) {
+        if (swipeConfig.glideTypingEnabled && glideRecognized && glidePath.size >= 2 && glidePoints.isNotEmpty()) {
             val densityForTrail = resources.displayMetrics.density
             val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = theme.accentColor
@@ -717,11 +717,10 @@ class KeyCraftKeyboardView(
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false
-                pressedKey?.takeIf { swipeConfig.glideTypingEnabled && it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
-                    ?.let {
-                        glidePath.add(it.value.lowercase())
-                        glidePoints.add(PointF(event.x, event.y))
-                    }
+                if (swipeConfig.glideTypingEnabled && !symbols) {
+                    pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
+                        ?.let { glidePath.add(it.value.lowercase()) }
+                }
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null
@@ -736,21 +735,31 @@ class KeyCraftKeyboardView(
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
                 if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
-                    glidePoints.add(PointF(event.x, event.y))
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    val glideStartThreshold = 18f * resources.displayMetrics.density
                     val crossed = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
-                    if (crossed != null && crossed.kind == "normal" &&
-                        crossed.value.length == 1 && crossed.value[0].isLetter()) {
+                    if (travel >= glideStartThreshold && crossed != null &&
+                        crossed.kind == "normal" && crossed.value.length == 1 &&
+                        crossed.value[0].isLetter()) {
                         val letter = crossed.value.lowercase()
                         if (glidePath.lastOrNull() != letter) {
                             glidePath.add(letter)
                             glideRecognized = glidePath.size >= 2
-                            cancelRepeat()
-                            gestureRecognized = false
-                            activeDirectionalOutput = null
-                            showPressPopup(null)
+                            if (glideRecognized) {
+                                glidePoints.add(PointF(downX, downY))
+                                cancelRepeat()
+                                gestureRecognized = false
+                                activeDirectionalOutput = null
+                                showPressPopup(null)
+                            }
                         }
                     }
-                    invalidate()
+                    if (glideRecognized) {
+                        glidePoints.add(PointF(event.x, event.y))
+                        invalidate()
+                    }
                 }
                 if (!glideRecognized && key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
@@ -781,7 +790,11 @@ class KeyCraftKeyboardView(
                 val suggestion = pressedSuggestion
                 pressedSuggestion = null
                 if (suggestion != null) {
+                    glidePath.clear()
+                    glidePoints.clear()
+                    glideRecognized = false
                     onSuggestionSelected(suggestion)
+                    invalidate()
                     performClick()
                     return true
                 }
@@ -803,6 +816,11 @@ class KeyCraftKeyboardView(
                     performClick()
                     return true
                 }
+                // A tap is never a glide. Clear its candidate path before
+                // processing the normal key/directional gesture.
+                glidePath.clear()
+                glidePoints.clear()
+                glideRecognized = false
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0

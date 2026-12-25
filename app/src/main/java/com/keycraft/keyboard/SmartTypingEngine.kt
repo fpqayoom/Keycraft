@@ -299,10 +299,7 @@ object SmartTypingEngine {
         val fallback = nextWords[contextWords.takeLast(2).joinToString(" ")]
             ?: contextWords.lastOrNull()?.let { nextWords[it] }
             ?: emptyList()
-        val generalFallback = if (fallback.isEmpty() && learned.isEmpty())
-            listOf("the", "to", "and", "you", "a", "is", "for", "with")
-        else emptyList()
-        return (learned + fallback + generalFallback)
+        return (learned + fallback)
             .distinct()
             .filter { it !in contextWords }
             .sortedWith(compareByDescending<String> { learned.indexOf(it).let { i -> if (i < 0) 0 else 100 - i } }

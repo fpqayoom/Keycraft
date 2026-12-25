@@ -22,11 +22,7 @@ class KeyCraftImeService : InputMethodService() {
         when (action) {
             is KeyboardAction.Commit -> handleTypedText(action.text)
             is KeyboardAction.GlideCandidates -> {
-                if (action.words.isNotEmpty()) {
-                    keyboardView?.setSuggestions(action.words)
-                } else {
-                    keyboardView?.setSuggestions(emptyList())
-                }
+                keyboardView?.setSuggestions(action.words.take(3))
             }
             KeyboardAction.Backspace -> {
                 if (composingWord.isNotEmpty()) {
@@ -117,7 +113,11 @@ class KeyCraftImeService : InputMethodService() {
             return
         }
         val isEmoji = word.any { Character.getType(it) == Character.OTHER_SYMBOL.toInt() }
+        // commitText replaces the active composing region (if any), so a tapped
+        // completion never gets appended to the partially typed word.
         connection.commitText("$word ", 1)
+        connection.finishComposingText()
+        composingWord = ""
         if (isEmoji) {
             TypingInsights.recordEmoji(this)
             undoOriginal = null
@@ -126,10 +126,10 @@ class KeyCraftImeService : InputMethodService() {
             lastCommittedWord = word
             SmartTypingEngine.recordWord(this, word, previousWords)
             TypingInsights.recordWord(this, false)
-            previousWords = (previousWords + " " + word).trim().split(Regex("\\s+"))
+            previousWords = (previousWords + " " + word).trim()
+                .split(Regex("\\s+")).filter { it.isNotBlank() }
                 .takeLast(2).joinToString(" ")
         }
-        composingWord = ""
         updateSuggestions()
     }
 
