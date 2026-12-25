@@ -46,7 +46,8 @@ private data class Key(
 class KeyCraftKeyboardView(
     context: Context,
     private val dispatch: (KeyboardAction) -> Unit,
-    private val onSuggestionSelected: (String) -> Unit = {}
+    private val onSuggestionSelected: (String) -> Unit = {},
+    private val onFloatingDrag: (Float, Float) -> Unit = { _, _ -> }
 ) : View(context) {
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -97,6 +98,12 @@ class KeyCraftKeyboardView(
     private val glidePath = mutableListOf<String>()
     private val glidePoints = mutableListOf<PointF>()
     private var glideRecognized = false
+    private var floatingMode = false
+    private var draggingFloatingHandle = false
+    private var lastDragX = 0f
+    private var lastDragY = 0f
+
+    fun setFloatingMode(enabled: Boolean) { floatingMode = enabled; requestLayout(); invalidate() }
 
     fun setSuggestions(words: List<String>) {
         suggestions = words.take(3)
@@ -308,7 +315,7 @@ class KeyCraftKeyboardView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val desiredHeight = (resources.displayMetrics.density * 270).toInt()
+        val desiredHeight = (resources.displayMetrics.density * if (floatingMode) 310 else 270).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
@@ -356,18 +363,27 @@ class KeyCraftKeyboardView(
 
         val gap = theme.keySpacingDp * density
         val pad = 5f * density
-        val top = 48f * density
+        val top = (if (floatingMode) 76f else 48f) * density
         val rowHeight = (height - top - 12f * density) / 4.25f
 
         val suggestionRects = mutableListOf<Pair<RectF, String>>()
-        val barTop = 5f * density
-        val barBottom = 42f * density
+        val barTop = (if (floatingMode) 34f else 5f) * density
+        val barBottom = (if (floatingMode) 71f else 42f) * density
         val clipboardRect = RectF(4f * density, barTop, 44f * density, barBottom)
         clipboardButtonBounds = clipboardRect
         val clipboardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (clipboardButtonPressed) theme.accentColor else theme.keyColor
         }
         canvas.drawRoundRect(clipboardRect, 9f * density, 9f * density, clipboardPaint)
+        if (floatingMode) {
+            val handle = RectF(width * 0.38f, 5f * density, width * 0.62f, 25f * density)
+            val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.secondaryTextColor }
+            canvas.drawRoundRect(handle, 10f * density, 10f * density, handlePaint)
+            val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.textColor; textAlign = Paint.Align.CENTER; textSize = 9f * density
+            }
+            canvas.drawText("DRAG TO MOVE", width / 2f, 19f * density, hint)
+        }
         val clipboardText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.textColor
             textAlign = Paint.Align.CENTER
@@ -723,6 +739,31 @@ class KeyCraftKeyboardView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val dragHandleHeight = 28f * resources.displayMetrics.density
+        if (floatingMode && (draggingFloatingHandle ||
+                (event.actionMasked == MotionEvent.ACTION_DOWN && event.y <= dragHandleHeight))) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    draggingFloatingHandle = true
+                    lastDragX = event.rawX
+                    lastDragY = event.rawY
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - lastDragX
+                    val dy = event.rawY - lastDragY
+                    lastDragX = event.rawX
+                    lastDragY = event.rawY
+                    onFloatingDrag(dx, dy)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    draggingFloatingHandle = false
+                    return true
+                }
+            }
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x

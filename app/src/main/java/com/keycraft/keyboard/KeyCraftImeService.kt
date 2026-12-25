@@ -59,7 +59,7 @@ class KeyCraftImeService : InputMethodService() {
     override fun onCreateInputView(): View {
         return KeyCraftKeyboardView(this, { action -> handleAction(action) }, { word ->
             applySuggestion(word)
-        }).also { keyboardView = it }
+        }, { dx, dy -> moveFloatingWindow(dx, dy) }).also { keyboardView = it }
     }
 
     private fun handleAction(action: KeyboardAction) {
@@ -207,7 +207,56 @@ class KeyCraftImeService : InputMethodService() {
         undoOriginal = null
         undoCorrected = null
         keyboardView?.refreshKeyboard()
+        applyFloatingWindow()
         updateSuggestions()
+    }
+
+
+    private fun applyFloatingWindow() {
+        val config = FloatingKeyboardStore.load(this)
+        val dialog = getWindow()
+        val win = dialog?.window ?: return
+        val density = resources.displayMetrics.density
+        val metrics = resources.displayMetrics
+        val width = if (config.enabled) {
+            (metrics.widthPixels * config.widthPercent / 100f).toInt()
+        } else metrics.widthPixels
+        val height = (if (config.enabled) 310f else 270f) * density
+        val params = win.attributes
+        if (config.enabled) {
+            params.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            params.x = config.x
+            params.y = config.y
+            win.attributes = params
+            win.setLayout(width, height.toInt())
+        } else {
+            params.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            params.x = 0
+            params.y = 0
+            win.attributes = params
+            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, height.toInt())
+        }
+        keyboardView?.setFloatingMode(config.enabled)
+    }
+
+    private fun moveFloatingWindow(dx: Float, dy: Float) {
+        val config = FloatingKeyboardStore.load(this)
+        if (!config.enabled) return
+        val density = resources.displayMetrics.density
+        val maxX = (resources.displayMetrics.widthPixels -
+            resources.displayMetrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - 310f * density).toInt().coerceAtLeast(0)
+        val next = config.copy(
+            x = (config.x + dx.toInt()).coerceIn(0, maxX),
+            y = (config.y + dy.toInt()).coerceIn(0, maxY)
+        )
+        FloatingKeyboardStore.save(this, next)
+        val win = getWindow()?.window ?: return
+        val params = win.attributes
+        params.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        params.x = next.x
+        params.y = next.y
+        win.attributes = params
     }
 
     override fun onFinishInput() {

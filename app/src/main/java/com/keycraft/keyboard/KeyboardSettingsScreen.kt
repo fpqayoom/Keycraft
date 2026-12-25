@@ -57,6 +57,27 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
 
             SettingsHero()
 
+            SettingsSection("FLOATING KEYBOARD", "Move KeyCraft anywhere on the screen") {
+                var floating by remember { mutableStateOf(FloatingKeyboardStore.load(context)) }
+                fun saveFloating(next: FloatingKeyboardConfig) {
+                    floating = next
+                    FloatingKeyboardStore.save(context, next)
+                }
+                SettingSwitch(
+                    "Floating mode",
+                    "Show KeyCraft as a movable keyboard window instead of docked at the bottom",
+                    floating.enabled
+                ) { saveFloating(floating.copy(enabled = it)) }
+                SettingSlider(
+                    "Floating keyboard width", "${floating.widthPercent}%",
+                    floating.widthPercent.toFloat(), 60f, 100f,
+                    "Adjust the floating keyboard width"
+                ) { value -> saveFloating(floating.copy(widthPercent = value.toInt())) }
+                TextButton(onClick = {
+                    saveFloating(floating.copy(x = 12, y = 220))
+                }) { Text("Reset floating position") }
+            }
+
             SettingsSection("KEY REPEAT", "Hold a key to keep typing") {
                 SettingSwitch("Hold-to-repeat", "Repeat letters, space and backspace while held",
                     config.keyRepeatEnabled) { update { c -> c.copy(keyRepeatEnabled = it) } }
