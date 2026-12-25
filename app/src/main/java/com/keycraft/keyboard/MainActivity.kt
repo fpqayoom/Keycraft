@@ -80,6 +80,7 @@ private fun KeyCraftHome(
     var showThemeStudio by remember { mutableStateOf(false) }
     var showSmartTyping by remember { mutableStateOf(false) }
     var showClipboardManager by remember { mutableStateOf(false) }
+    var showBackupRestore by remember { mutableStateOf(false) }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
@@ -95,6 +96,11 @@ private fun KeyCraftHome(
         SmartTypingSettingsScreen(onBack = { showSmartTyping = false })
         return
     }
+    if (showBackupRestore) {
+        BackupRestoreScreen(onBack = { showBackupRestore = false })
+        return
+    }
+
     if (showClipboardManager) {
         ClipboardManagerScreen(onBack = { showClipboardManager = false })
         return
@@ -250,6 +256,14 @@ private fun KeyCraftHome(
                 title = "Clipboard Manager",
                 subtitle = "Recent copied text, pinned items & cleanup",
                 onClick = { showClipboardManager = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Tune,
+                title = "Backup & Restore",
+                subtitle = "Export or restore your KeyCraft setup",
+                onClick = { showBackupRestore = true }
             )
 
             Spacer(Modifier.weight(1f))
