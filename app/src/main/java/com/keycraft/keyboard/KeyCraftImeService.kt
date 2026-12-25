@@ -6,37 +6,147 @@ import android.view.inputmethod.EditorInfo
 
 class KeyCraftImeService : InputMethodService() {
     private var keyboardView: KeyCraftKeyboardView? = null
+    private var composingWord = ""
+    private var previousWords = ""
+    private var undoOriginal: String? = null
+    private var undoCorrected: String? = null
 
     override fun onCreateInputView(): View {
-        return KeyCraftKeyboardView(this) { action ->
-            val connection = currentInputConnection ?: return@KeyCraftKeyboardView
-            when (action) {
-                is KeyboardAction.Commit -> {
-                    // Character keys and directional swipes must never submit
-                    // Enter/newline. Only the dedicated Enter key may do that.
-                    val safeText = action.text
-                        .replace("\r", "")
-                        .replace("\n", "")
-                        .filter { !it.isISOControl() || it == '\t' }
-                    if (safeText.isNotEmpty()) connection.commitText(safeText, 1)
-                }
-                KeyboardAction.Backspace -> {
+        return KeyCraftKeyboardView(this, { action -> handleAction(action) }, { word ->
+            applySuggestion(word)
+        }).also { keyboardView = it }
+    }
+
+    private fun handleAction(action: KeyboardAction) {
+        val connection = currentInputConnection ?: return
+        when (action) {
+            is KeyboardAction.Commit -> handleTypedText(action.text)
+            KeyboardAction.Backspace -> {
+                if (composingWord.isNotEmpty()) {
+                    composingWord = composingWord.dropLast(1)
+                    if (composingWord.isEmpty()) connection.finishComposingText()
+                    else connection.setComposingText(composingWord, 1)
+                    updateSuggestions()
+                } else {
                     val selected = connection.getSelectedText(0)
                     if (!selected.isNullOrEmpty()) connection.commitText("", 1)
                     else connection.deleteSurroundingText(1, 0)
                 }
-                KeyboardAction.Enter -> connection.commitText("\n", 1)
-                KeyboardAction.SwitchLayout -> LayoutStore.activateNext(this)
-                KeyboardAction.Tab -> connection.commitText("\t", 1)
-                KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
-                KeyboardAction.Copy -> connection.performContextMenuAction(android.R.id.copy)
-                KeyboardAction.Paste -> connection.performContextMenuAction(android.R.id.paste)
             }
-        }.also { keyboardView = it }
+            KeyboardAction.Enter -> {
+                finishCurrentWord()
+                connection.commitText("\n", 1)
+            }
+            KeyboardAction.SwitchLayout -> LayoutStore.activateNext(this)
+            KeyboardAction.Tab -> {
+                finishCurrentWord()
+                connection.commitText("\t", 1)
+            }
+            KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
+            KeyboardAction.Copy -> connection.performContextMenuAction(android.R.id.copy)
+            KeyboardAction.Paste -> {
+                finishCurrentWord()
+                connection.performContextMenuAction(android.R.id.paste)
+            }
+        }
+    }
+
+    private fun handleTypedText(text: String) {
+        val connection = currentInputConnection ?: return
+        text.forEach { char ->
+            when {
+                char.isLetter() || (char == '\'' && composingWord.isNotEmpty()) -> {
+                    composingWord += char
+                    connection.setComposingText(composingWord, 1)
+                    updateSuggestions()
+                }
+                char.isDigit() -> {
+                    finishCurrentWord()
+                    connection.commitText(char.toString(), 1)
+                }
+                else -> {
+                    finishCurrentWord()
+                    connection.commitText(char.toString(), 1)
+                    if (char.isWhitespace()) previousWords = (previousWords + " " + lastCommittedWord)
+                        .trim().split(Regex("\\s+")).takeLast(2).joinToString(" ")
+                    updateSuggestions()
+                }
+            }
+        }
+    }
+
+    private var lastCommittedWord = ""
+
+    private fun finishCurrentWord() {
+        val connection = currentInputConnection ?: return
+        if (composingWord.isNotEmpty()) {
+            val original = composingWord
+            lastCommittedWord = SmartTypingEngine.autocorrect(this, original)
+            connection.commitText(lastCommittedWord, 1)
+            SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
+            TypingInsights.recordWord(this, lastCommittedWord != original)
+            if (lastCommittedWord != original) {
+                undoOriginal = original
+                undoCorrected = lastCommittedWord
+            } else {
+                undoOriginal = null
+                undoCorrected = null
+            }
+            composingWord = ""
+        }
+        connection.finishComposingText()
+        updateSuggestions()
+    }
+
+    private fun applySuggestion(word: String) {
+        val connection = currentInputConnection ?: return
+        if (word == "↶ Undo" && undoOriginal != null && undoCorrected != null) {
+            connection.deleteSurroundingText(undoCorrected!!.length + 1, 0)
+            connection.commitText("$undoOriginal ", 1)
+            undoOriginal = null
+            undoCorrected = null
+            composingWord = ""
+            updateSuggestions()
+            return
+        }
+        val isEmoji = word.any { Character.getType(it) == Character.OTHER_SYMBOL.toInt() }
+        connection.commitText("$word ", 1)
+        if (isEmoji) {
+            TypingInsights.recordEmoji(this)
+            undoOriginal = null
+            undoCorrected = null
+        } else {
+            lastCommittedWord = word
+            SmartTypingEngine.recordWord(this, word, previousWords)
+            TypingInsights.recordWord(this, false)
+            previousWords = (previousWords + " " + word).trim().split(Regex("\\s+"))
+                .takeLast(2).joinToString(" ")
+        }
+        composingWord = ""
+        updateSuggestions()
+    }
+
+    private fun updateSuggestions() {
+        val items = SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
+        if (composingWord.isEmpty() && undoOriginal != null && undoCorrected != null) {
+            items.add(0, "↶ Undo")
+        }
+        keyboardView?.setSuggestions(items.take(3))
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        composingWord = ""
+        previousWords = ""
+        lastCommittedWord = ""
+        undoOriginal = null
+        undoCorrected = null
         keyboardView?.refreshKeyboard()
+        updateSuggestions()
+    }
+
+    override fun onFinishInput() {
+        finishCurrentWord()
+        super.onFinishInput()
     }
 }
