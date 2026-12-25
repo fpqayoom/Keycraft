@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class ClipboardPasteMode { SUGGESTION_BAR, DIRECT_INPUT }
+
 data class ClipboardEntry(
     val id: Long,
     val text: String,
@@ -14,8 +16,21 @@ data class ClipboardEntry(
 object ClipboardHistoryStore {
     private const val PREFS = "keycraft_clipboard_history"
     private const val KEY = "entries"
+    private const val MODE = "paste_mode"
     private const val MAX_ITEMS = 30
     private const val MAX_TEXT = 2000
+
+    fun pasteMode(context: Context): ClipboardPasteMode {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(MODE, ClipboardPasteMode.SUGGESTION_BAR.name)
+        return runCatching { ClipboardPasteMode.valueOf(saved ?: "") }
+            .getOrDefault(ClipboardPasteMode.SUGGESTION_BAR)
+    }
+
+    fun setPasteMode(context: Context, mode: ClipboardPasteMode) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(MODE, mode.name).apply()
+    }
 
     @Synchronized
     fun items(context: Context): List<ClipboardEntry> {
@@ -37,8 +52,8 @@ object ClipboardHistoryStore {
         val clean = text.trim().take(MAX_TEXT)
         if (clean.isBlank()) return
         val existing = items(context).filterNot { it.text == clean }
-        val entry = ClipboardEntry(System.currentTimeMillis(), clean, false, System.currentTimeMillis())
-        save(context, (listOf(entry) + existing).take(MAX_ITEMS))
+        val now = System.currentTimeMillis()
+        save(context, (listOf(ClipboardEntry(now, clean, false, now)) + existing).take(MAX_ITEMS))
     }
 
     @Synchronized

@@ -41,6 +41,13 @@ class KeyCraftImeService : InputMethodService() {
         if (clip.itemCount <= 0) return
         val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
         ClipboardHistoryStore.add(this, text)
+        // Direct-input mode is opt-in. It only pastes while this IME still has
+        // a live focused editor connection; otherwise the item remains in history.
+        if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
+            currentInputConnection?.commitText(text, 1)
+            currentInputConnection?.finishComposingText()
+            composingWord = ""
+        }
     }
 
     override fun onDestroy() {
