@@ -68,6 +68,8 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
                     config.wordCompletionEnabled) { update { c -> c.copy(wordCompletionEnabled = it) } }
                 SmartTypingSwitch("Spelling check", "Find likely spelling mistakes and show correction choices",
                     config.spellingCheckEnabled) { update { c -> c.copy(spellingCheckEnabled = it) } }
+                SmartTypingSwitch("Personalized learning", "Learn frequently used words and phrases on this device to improve future predictions",
+                    config.personalizedLearningEnabled) { update { c -> c.copy(personalizedLearningEnabled = it) } }
             }
 
             Column(
@@ -105,6 +107,8 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
             ) {
                 Text("MY DICTIONARY", color = Color(0xFF22D3EE), fontSize = 11.sp,
                     fontWeight = FontWeight.Bold)
+                Text("Your personal words are combined with KeyCraft's built-in vocabulary and learned typing patterns.",
+                    color = Color(0xFF9BA5C0), fontSize = 12.sp)
                 Text("Add names, places or special words. KeyCraft keeps them on this device.",
                     color = Color(0xFF9BA5C0), fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -144,6 +148,11 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            OutlinedButton(
+                onClick = { SmartTypingEngine.clearLearning(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Clear learned typing data") }
 
             Text("Smart typing works locally. Your typed text is not uploaded.",
                 color = Color(0xFF77819B), fontSize = 11.sp,

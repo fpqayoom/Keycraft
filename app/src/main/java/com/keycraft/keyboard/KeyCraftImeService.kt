@@ -80,6 +80,7 @@ class KeyCraftImeService : InputMethodService() {
         if (composingWord.isNotEmpty()) {
             lastCommittedWord = SmartTypingEngine.autocorrect(this, composingWord)
             connection.commitText(lastCommittedWord, 1)
+            SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
             composingWord = ""
         }
         connection.finishComposingText()
@@ -92,10 +93,12 @@ class KeyCraftImeService : InputMethodService() {
             connection.setComposingText(word, 1)
             connection.commitText(word, 1)
             lastCommittedWord = word
+            SmartTypingEngine.recordWord(this, word, previousWords)
             composingWord = ""
         } else {
             connection.commitText("$word ", 1)
             lastCommittedWord = word
+            SmartTypingEngine.recordWord(this, word, previousWords)
         }
         previousWords = (previousWords + " " + word).trim().split(Regex("\\s+"))
             .takeLast(2).joinToString(" ")
