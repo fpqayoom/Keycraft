@@ -21,6 +21,10 @@ class KeyCraftImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         when (action) {
             is KeyboardAction.Commit -> handleTypedText(action.text)
+            is KeyboardAction.GlideWord -> {
+                handleTypedText(action.word)
+                handleTypedText(" ")
+            }
             KeyboardAction.Backspace -> {
                 if (composingWord.isNotEmpty()) {
                     composingWord = composingWord.dropLast(1)

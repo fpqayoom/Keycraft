@@ -20,6 +20,7 @@ import android.view.View
 
 sealed class KeyboardAction {
     data class Commit(val text: String) : KeyboardAction()
+    data class GlideWord(val word: String) : KeyboardAction()
     data object Backspace : KeyboardAction()
     data object Enter : KeyboardAction()
     data object SwitchLayout : KeyboardAction()
@@ -89,6 +90,8 @@ class KeyCraftKeyboardView(
     private var suggestions: List<String> = emptyList()
     private var suggestionBoxes: List<Pair<RectF, String>> = emptyList()
     private var pressedSuggestion: String? = null
+    private val glidePath = mutableListOf<String>()
+    private var glideRecognized = false
 
     fun setSuggestions(words: List<String>) {
         suggestions = words.take(3)
@@ -660,6 +663,10 @@ class KeyCraftKeyboardView(
                 pressedKey = if (pressedSuggestion == null)
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
+                glidePath.clear()
+                glideRecognized = false
+                pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
+                    ?.let { glidePath.add(it.value.lowercase()) }
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null
@@ -673,7 +680,23 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
+                if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                    val crossed = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                    if (crossed != null && crossed.kind == "normal" &&
+                        crossed.value.length == 1 && crossed.value[0].isLetter()) {
+                        val letter = crossed.value.lowercase()
+                        if (glidePath.lastOrNull() != letter) {
+                            glidePath.add(letter)
+                            glideRecognized = glidePath.size >= 2
+                            cancelRepeat()
+                            gestureRecognized = false
+                            activeDirectionalOutput = null
+                            showPressPopup(null)
+                            invalidate()
+                        }
+                    }
+                }
+                if (!glideRecognized && key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -703,6 +726,21 @@ class KeyCraftKeyboardView(
                 pressedSuggestion = null
                 if (suggestion != null) {
                     onSuggestionSelected(suggestion)
+                    performClick()
+                    return true
+                }
+                if (glideRecognized && glidePath.size >= 2) {
+                    val word = glidePath.joinToString("")
+                    cancelRepeat()
+                    pressedKey = null
+                    glidePath.clear()
+                    glideRecognized = false
+                    gestureRecognized = false
+                    activeDirectionalOutput = null
+                    showPressPopup(null)
+                    playKeyFeedback()
+                    dispatch(KeyboardAction.GlideWord(word))
+                    invalidate()
                     performClick()
                     return true
                 }
@@ -788,6 +826,8 @@ class KeyCraftKeyboardView(
                 cancelRepeat()
                 pressedKey = null
                 pressedSuggestion = null
+                glidePath.clear()
+                glideRecognized = false
                 repeatCount = 0
                 gestureRecognized = false
                 activeDirection = null
