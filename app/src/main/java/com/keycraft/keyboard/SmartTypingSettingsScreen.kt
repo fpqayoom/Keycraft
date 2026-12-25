@@ -154,6 +154,21 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Clear learned typing data") }
 
+            val stats = TypingInsights.stats(context)
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF151A2D), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("TYPING INSIGHTS", color = Color(0xFF22D3EE), fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold)
+                Text("Words typed: ${stats.wordsTyped}", color = Color.White, fontSize = 14.sp)
+                Text("Autocorrections: ${stats.autocorrects}", color = Color.White, fontSize = 14.sp)
+                Text("Emoji used: ${stats.emojiUsed}", color = Color.White, fontSize = 14.sp)
+                OutlinedButton(onClick = { TypingInsights.clear(context) },
+                    modifier = Modifier.fillMaxWidth()) { Text("Reset typing statistics") }
+            }
+
             Text("Smart typing works locally. Your typed text is not uploaded.",
                 color = Color(0xFF77819B), fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally))

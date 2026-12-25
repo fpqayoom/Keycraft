@@ -231,7 +231,23 @@ object SmartTypingEngine {
         if (config.spellingCheckEnabled && clean.length >= 3) {
             spellingCandidates(context, clean, 5).forEach { candidates.add(matchCase(clean, it)) }
         }
+        emojiSuggestions(clean).forEach { candidates.add(it) }
         return candidates.take(3)
+    }
+
+    fun emojiSuggestions(prefix: String): List<String> {
+        val key = prefix.trim().lowercase()
+        if (key.length < 3) return emptyList()
+        val matches = mapOf(
+            "happy" to "😊", "smile" to "😊", "love" to "❤️", "heart" to "❤️",
+            "sad" to "😢", "cry" to "😭", "laugh" to "😂", "lol" to "😂",
+            "fire" to "🔥", "cool" to "😎", "party" to "🎉", "thanks" to "🙏",
+            "thank" to "🙏", "good" to "👍", "ok" to "👌", "okay" to "👌",
+            "coffee" to "☕", "food" to "🍔", "cat" to "🐱", "dog" to "🐶",
+            "sleep" to "😴", "wow" to "😮", "idea" to "💡", "warning" to "⚠️"
+        )
+        return matches.filterKeys { key == it || key.startsWith(it) }
+            .values.distinct().take(2)
     }
 
     fun nextWordSuggestions(context: Context, previousWords: String, personal: Set<String> = emptySet()): List<String> {

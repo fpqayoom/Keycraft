@@ -8,6 +8,8 @@ class KeyCraftImeService : InputMethodService() {
     private var keyboardView: KeyCraftKeyboardView? = null
     private var composingWord = ""
     private var previousWords = ""
+    private var undoOriginal: String? = null
+    private var undoCorrected: String? = null
 
     override fun onCreateInputView(): View {
         return KeyCraftKeyboardView(this, { action -> handleAction(action) }, { word ->
@@ -78,9 +80,18 @@ class KeyCraftImeService : InputMethodService() {
     private fun finishCurrentWord() {
         val connection = currentInputConnection ?: return
         if (composingWord.isNotEmpty()) {
-            lastCommittedWord = SmartTypingEngine.autocorrect(this, composingWord)
+            val original = composingWord
+            lastCommittedWord = SmartTypingEngine.autocorrect(this, original)
             connection.commitText(lastCommittedWord, 1)
             SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
+            TypingInsights.recordWord(this, lastCommittedWord != original)
+            if (lastCommittedWord != original) {
+                undoOriginal = original
+                undoCorrected = lastCommittedWord
+            } else {
+                undoOriginal = null
+                undoCorrected = null
+            }
             composingWord = ""
         }
         connection.finishComposingText()
@@ -89,21 +100,38 @@ class KeyCraftImeService : InputMethodService() {
 
     private fun applySuggestion(word: String) {
         val connection = currentInputConnection ?: return
-        // A tapped completion/correction replaces the composing word and finishes it
-        // with one space, matching normal keyboard suggestion behavior.
+        if (word == "↶ Undo" && undoOriginal != null && undoCorrected != null) {
+            connection.deleteSurroundingText(undoCorrected!!.length + 1, 0)
+            connection.commitText("$undoOriginal ", 1)
+            undoOriginal = null
+            undoCorrected = null
+            composingWord = ""
+            updateSuggestions()
+            return
+        }
+        val isEmoji = word.any { Character.getType(it) == Character.OTHER_SYMBOL.toInt() }
         connection.commitText("$word ", 1)
-        lastCommittedWord = word
-        SmartTypingEngine.recordWord(this, word, previousWords)
+        if (isEmoji) {
+            TypingInsights.recordEmoji(this)
+            undoOriginal = null
+            undoCorrected = null
+        } else {
+            lastCommittedWord = word
+            SmartTypingEngine.recordWord(this, word, previousWords)
+            TypingInsights.recordWord(this, false)
+            previousWords = (previousWords + " " + word).trim().split(Regex("\\s+"))
+                .takeLast(2).joinToString(" ")
+        }
         composingWord = ""
-        previousWords = (previousWords + " " + word).trim().split(Regex("\\s+"))
-            .takeLast(2).joinToString(" ")
         updateSuggestions()
     }
 
     private fun updateSuggestions() {
-        keyboardView?.setSuggestions(
-            SmartTypingEngine.suggestions(this, composingWord, previousWords)
-        )
+        val items = SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
+        if (composingWord.isEmpty() && undoOriginal != null && undoCorrected != null) {
+            items.add(0, "↶ Undo")
+        }
+        keyboardView?.setSuggestions(items.take(3))
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -111,6 +139,8 @@ class KeyCraftImeService : InputMethodService() {
         composingWord = ""
         previousWords = ""
         lastCommittedWord = ""
+        undoOriginal = null
+        undoCorrected = null
         keyboardView?.refreshKeyboard()
         updateSuggestions()
     }
