@@ -2,6 +2,8 @@
 package com.keycraft.keyboard
 
 import android.content.Context
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
@@ -98,10 +100,31 @@ class KeyCraftKeyboardView(
     private val glidePath = mutableListOf<String>()
     private val glidePoints = mutableListOf<PointF>()
     private var glideRecognized = false
+    private var animationConfig = KeyPressAnimationStore.load(context)
+    private var animationKey: Key? = null
+    private var pressProgress = 0f
+    private var pressAnimator: ValueAnimator? = null
     private var floatingMode = false
     private var draggingFloatingHandle = false
     private var lastDragX = 0f
     private var lastDragY = 0f
+
+    private fun animateKeyPress(key: Key?, down: Boolean) {
+        if (!animationConfig.enabled) return
+        pressAnimator?.cancel()
+        if (down) animationKey = key
+        val target = if (down) 1f else 0f
+        pressAnimator = ValueAnimator.ofFloat(pressProgress, target).apply {
+            duration = animationConfig.durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                pressProgress = it.animatedValue as Float
+                if (pressProgress <= 0.001f && !down) animationKey = null
+                invalidate()
+            }
+            start()
+        }
+    }
 
     fun setFloatingMode(enabled: Boolean) { floatingMode = enabled; requestLayout(); invalidate() }
 
@@ -305,6 +328,7 @@ class KeyCraftKeyboardView(
 
     override fun onDetachedFromWindow() {
         cancelRepeat()
+        pressAnimator?.cancel()
         toneGenerator?.release()
         toneGenerator = null
         themeBackgroundBitmap?.recycle()
@@ -322,6 +346,7 @@ class KeyCraftKeyboardView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         swipeConfig = SwipeTypingSettings.load(context)
+        animationConfig = KeyPressAnimationStore.load(context)
         val theme = KeyboardThemeStore.load(context)
         bg.color = theme.backgroundColor
         keyPaint.color = theme.keyColor
@@ -462,10 +487,26 @@ class KeyCraftKeyboardView(
                     "enter", "shift", "backspace", "symbols"
                 )
                 val keyRadius = theme.cornerRadiusDp * density
-                canvas.drawRoundRect(
-                    rect, keyRadius, keyRadius,
-                    if (accent) accentPaint else keyPaint
-                )
+                val animating = animationConfig.enabled && animationKey === key
+                val progress = if (animating) pressProgress else 0f
+                val drawRect = RectF(rect)
+                if (animating && animationConfig.style == KeyPressAnimationStyle.SCALE) {
+                    val scale = 1f - 0.10f * animationConfig.intensity * progress
+                    val halfW = drawRect.width() * scale / 2f
+                    val halfH = drawRect.height() * scale / 2f
+                    drawRect.set(drawRect.centerX()-halfW,drawRect.centerY()-halfH,drawRect.centerX()+halfW,drawRect.centerY()+halfH)
+                }
+                if (animating && animationConfig.style == KeyPressAnimationStyle.GLOW && progress > 0f) {
+                    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=theme.accentColor; alpha=(110*animationConfig.intensity*progress).toInt().coerceIn(0,120) }
+                    val glowRect=RectF(rect).apply { inset(-3f*density,-3f*density) }
+                    canvas.drawRoundRect(glowRect,keyRadius+4f*density,keyRadius+4f*density,glow)
+                }
+                if (animating && animationConfig.style == KeyPressAnimationStyle.RIPPLE && progress > 0f) {
+                    val ripple=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=theme.textColor; alpha=(95*animationConfig.intensity*progress).toInt().coerceIn(0,100); style=Paint.Style.STROKE; strokeWidth=2f*density }
+                    val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
+                    canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
+                }
+                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else keyPaint)
                 if (theme.borderWidthDp > 0f) {
                     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -787,6 +828,7 @@ class KeyCraftKeyboardView(
                 activeDirection = null
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
+                animateKeyPress(pressedKey, true)
                 pressedKey?.let(::startRepeat)
                 invalidate()
                 return true
@@ -890,6 +932,7 @@ class KeyCraftKeyboardView(
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false
+                animateKeyPress(key, false)
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0

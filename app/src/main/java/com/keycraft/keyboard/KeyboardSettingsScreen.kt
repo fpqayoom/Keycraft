@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,6 +77,20 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 TextButton(onClick = {
                     saveFloating(floating.copy(x = 12, y = 220))
                 }) { Text("Reset floating position") }
+            }
+
+            SettingsSection("KEY ANIMATIONS", "Customize the visual response when a key is pressed") {
+                var animation by remember { mutableStateOf(KeyPressAnimationStore.load(context)) }
+                fun saveAnimation(next: KeyPressAnimationConfig) { animation=next; KeyPressAnimationStore.save(context,next) }
+                SettingSwitch("Key press animations", "Animate key presses without changing typing behavior", animation.enabled) { saveAnimation(animation.copy(enabled=it)) }
+                Text("Animation style",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    KeyPressAnimationStyle.values().forEach { style ->
+                        FilterChip(selected=animation.style==style,onClick={saveAnimation(animation.copy(style=style))},label={Text(style.name.lowercase().replaceFirstChar { it.uppercase() })})
+                    }
+                }
+                SettingSlider("Animation intensity", "${(animation.intensity*100).toInt()}%", animation.intensity, 0.1f, 1f, "Adjust how noticeable the press effect is") { saveAnimation(animation.copy(intensity=it)) }
+                SettingSlider("Animation duration", "${animation.durationMs} ms", animation.durationMs.toFloat(), 60f, 260f, "Choose a quick or softer press transition") { saveAnimation(animation.copy(durationMs=it.toLong())) }
             }
 
             SettingsSection("KEY REPEAT", "Hold a key to keep typing") {
