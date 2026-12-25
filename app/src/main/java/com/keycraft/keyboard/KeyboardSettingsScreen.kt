@@ -79,6 +79,37 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 }) { Text("Reset floating position") }
             }
 
+            SettingsSection("SPLIT KEYBOARD", "Separate the keys into left and right thumb zones") {
+                var split by remember { mutableStateOf(SplitKeyboardStore.load(context)) }
+                fun saveSplit(next: SplitKeyboardConfig) {
+                    split = next
+                    SplitKeyboardStore.save(context, next)
+                }
+                SettingSwitch(
+                    "Enable split keyboard",
+                    "Spread letter keys into two groups with a center gap",
+                    split.enabled
+                ) { enabled ->
+                    saveSplit(split.copy(enabled = enabled))
+                    if (enabled) {
+                        val floating = FloatingKeyboardStore.load(context)
+                        if (floating.enabled) FloatingKeyboardStore.save(context, floating.copy(enabled = false))
+                    }
+                }
+                SettingSlider(
+                    "Center gap", "${split.centerGapDp} dp",
+                    split.centerGapDp.toFloat(), 12f, 72f,
+                    "Adjust the space between the left and right key groups"
+                ) { value -> saveSplit(split.copy(centerGapDp = value.toInt())) }
+                TextButton(onClick = { saveSplit(SplitKeyboardConfig()) }) {
+                    Text("Reset split keyboard layout")
+                }
+                Text(
+                    "Split mode is designed for two-thumb typing on wider screens. It is separate from Floating mode; enabling split mode turns Floating mode off.",
+                    color = Color(0xFF7F8AA6), fontSize = 10.sp
+                )
+            }
+
             SettingsSection("KEY ANIMATIONS", "Customize the visual response when a key is pressed") {
                 var animation by remember { mutableStateOf(KeyPressAnimationStore.load(context)) }
                 fun saveAnimation(next: KeyPressAnimationConfig) { animation=next; KeyPressAnimationStore.save(context,next) }
