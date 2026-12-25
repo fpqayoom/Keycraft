@@ -597,7 +597,14 @@ class KeyCraftKeyboardView(
         }
 
         val bottomY = top + 3 * (rowHeight + gap)
-        val bottomKeys = listOf(
+        val bottomKeys = if (splitConfig.enabled) listOf(
+            Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
+            Key(",", ",", 0.8f),
+            Key("space", "space", 2.3f),
+            Key("space", "space", 2.3f),
+            Key(".", ".", 0.8f),
+            Key("↵", "enter", 1.2f, "special")
+        ) else listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),
             Key("English (US)", "space", 4.6f),
