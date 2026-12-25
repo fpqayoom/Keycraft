@@ -460,6 +460,7 @@ class KeyCraftKeyboardView(
                 ) + listOf(Key("⌫", "backspace", 1.25f, "special"))
         )
 
+        val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
             val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat()
@@ -613,19 +614,28 @@ class KeyCraftKeyboardView(
         )
 
         val totalWeight = bottomKeys.sumOf { it.weight.toDouble() }.toFloat()
-        val available = width - 2 * pad - gap * (bottomKeys.size - 1)
-        var x = pad
+        val bottomGap = splitConfig.centerGapDp * density
+        val halfWidth = (width - 2 * pad - bottomGap) / 2f
+        val leftCount = if (splitConfig.enabled) 3 else bottomKeys.size
+        val leftWeight = bottomKeys.take(leftCount).sumOf { it.weight.toDouble() }.toFloat()
+        val rightWeight = bottomKeys.drop(leftCount).sumOf { it.weight.toDouble() }.toFloat()
+        val leftAvailable = if (splitConfig.enabled) halfWidth - gap * (leftCount - 1) else width - 2 * pad - gap * (bottomKeys.size - 1)
+        val rightAvailable = halfWidth - gap * (bottomKeys.size - leftCount - 1)
+        var leftX = pad
+        var rightX = pad + halfWidth + bottomGap
 
-        bottomKeys.forEach { key ->
-            val w = available * key.weight / totalWeight
+        bottomKeys.forEachIndexed { index, key ->
+            val leftSide = !splitConfig.enabled || index < leftCount
+            val w = if (splitConfig.enabled) {
+                if (leftSide) leftAvailable * key.weight / leftWeight
+                else rightAvailable * key.weight / rightWeight
+            } else leftAvailable * key.weight / totalWeight
+            val x = if (leftSide) leftX else rightX
             val rect = RectF(x, bottomY, x + w, height - 7f * density)
             val accent = key.value == "enter" || key.value == "symbols"
 
             val keyRadius = theme.cornerRadiusDp * density
-            canvas.drawRoundRect(
-                rect, keyRadius, keyRadius,
-                if (accent) accentPaint else keyPaint
-            )
+            canvas.drawRoundRect(rect, keyRadius, keyRadius, if (accent) accentPaint else keyPaint)
             if (theme.borderWidthDp > 0f) {
                 val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -634,14 +644,12 @@ class KeyCraftKeyboardView(
                 }
                 canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
             }
-
             val paint = if (key.label.length > 3) smallPaint else textPaint
             paint.textSize = if (key.label.length > 3) 23f * density else 32f * density
-            val baseline = rect.centerY() -
-                (paint.ascent() + paint.descent()) / 2
+            val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
             canvas.drawText(key.label, rect.centerX(), baseline, paint)
             boxes += rect to key
-            x += w + gap
+            if (leftSide) leftX = rect.right + gap else rightX = rect.right + gap
         }
 
         hitBoxes = boxes
