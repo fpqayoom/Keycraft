@@ -4,6 +4,8 @@ import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.content.ClipboardManager
+import android.os.Handler
+import android.os.Looper
 
 class KeyCraftImeService : InputMethodService() {
     private var keyboardView: KeyCraftKeyboardView? = null
@@ -14,9 +16,12 @@ class KeyCraftImeService : InputMethodService() {
     private var clipboardPickerOpen = false
     private var clipboardManager: ClipboardManager? = null
     private var pendingDirectClipboardText: String? = null
-    // A keyboard Copy command must never be interpreted as a request to paste.
-    private var suppressNextClipboardAutoPaste = false
-    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
+    // The keyboard Copy command must not turn its own copied selection into a paste.
+    private var suppressedClipboardText: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        mainHandler.post { captureClipboardText() }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -43,40 +48,59 @@ class KeyCraftImeService : InputMethodService() {
         val clip = clipboardManager?.primaryClip ?: return
         if (clip.itemCount <= 0) return
         val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
+        if (text.isBlank()) return
         ClipboardHistoryStore.add(this, text)
 
-        if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
-            // A clipboard update closes any previously opened clipboard picker.
-            // Clipboard entries must not remain in the typing suggestion strip.
-            clipboardPickerOpen = false
-            val suppressPaste = suppressNextClipboardAutoPaste
-            suppressNextClipboardAutoPaste = false
-            val connection = currentInputConnection
-            if (suppressPaste) {
-                pendingDirectClipboardText = null
-            } else if (connection != null) {
-                commitClipboardTextIfNeeded(connection, text)
-                pendingDirectClipboardText = null
-            } else {
-                pendingDirectClipboardText = text
-            }
+        if (ClipboardHistoryStore.pasteMode(this) != ClipboardPasteMode.DIRECT_INPUT) return
+
+        // Direct Input is an insertion action, never a suggestion-bar item.
+        clipboardPickerOpen = false
+        if (suppressedClipboardText == text) {
+            suppressedClipboardText = null
+            pendingDirectClipboardText = null
             updateSuggestions()
+            return
         }
+
+        pendingDirectClipboardText = text
+        tryPendingDirectPaste()
+        updateSuggestions()
+    }
+
+    private fun tryPendingDirectPaste() {
+        val text = pendingDirectClipboardText ?: return
+        if (ClipboardHistoryStore.pasteMode(this) != ClipboardPasteMode.DIRECT_INPUT ||
+            isSensitiveEditor()) {
+            pendingDirectClipboardText = null
+            return
+        }
+        val connection = currentInputConnection
+        if (connection == null) return
+        pendingDirectClipboardText = null
+        commitClipboardTextIfNeeded(connection, text)
     }
 
     private fun commitClipboardTextIfNeeded(
         connection: android.view.inputmethod.InputConnection,
         text: String
     ) {
-        // Copying selected text in the current field leaves that text immediately
-        // before the cursor (or still selected). Do not insert it a second time.
-        val selected = connection.getSelectedText(0)?.toString()
-        val before = connection.getTextBeforeCursor(text.length, 0)?.toString().orEmpty()
-        if (selected == text || before.endsWith(text)) return
+        if (text.isBlank()) return
+        // If the source selection is still active, this was a copy from this field.
+        // Do not paste it back over itself. Do not compare text before the cursor:
+        // that incorrectly blocks valid pastes when the same text already precedes it.
+        val selected = runCatching { connection.getSelectedText(0)?.toString() }.getOrNull()
+        if (selected == text) return
 
-        connection.commitText(text, 1)
-        connection.finishComposingText()
-        composingWord = ""
+        if (composingWord.isNotEmpty()) finishCurrentWord()
+        val committed = runCatching { connection.commitText(text, 1) }.getOrDefault(false)
+        if (committed) {
+            connection.finishComposingText()
+            composingWord = ""
+            clipboardPickerOpen = false
+            updateSuggestions()
+        } else {
+            pendingDirectClipboardText = text
+        }
     }
 
     override fun onDestroy() {
@@ -125,8 +149,15 @@ class KeyCraftImeService : InputMethodService() {
             }
             KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
             KeyboardAction.Copy -> {
-                // The copy action itself must never trigger Direct Input.
-                suppressNextClipboardAutoPaste = true
+                // Remember the exact selection copied by this key. Suppress only
+                // this matching clipboard event, not the next unrelated copy.
+                val selected = runCatching { connection.getSelectedText(0)?.toString() }.getOrNull()
+                suppressedClipboardText = selected?.takeIf { it.isNotBlank() }
+                suppressedClipboardText?.let { expected ->
+                    mainHandler.postDelayed({
+                        if (suppressedClipboardText == expected) suppressedClipboardText = null
+                    }, 1500L)
+                }
                 clipboardPickerOpen = false
                 connection.performContextMenuAction(android.R.id.copy)
                 updateSuggestions()
@@ -245,12 +276,9 @@ class KeyCraftImeService : InputMethodService() {
         applyFloatingWindow()
         updateSuggestions()
         if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
-            pendingDirectClipboardText?.let { text ->
-                currentInputConnection?.let { connection ->
-                    commitClipboardTextIfNeeded(connection, text)
-                }
-                pendingDirectClipboardText = null
-            }
+            // Clipboard events can arrive while the IME is between input views.
+            // Retry once the editor connection is ready.
+            mainHandler.post { tryPendingDirectPaste() }
         }
     }
 
