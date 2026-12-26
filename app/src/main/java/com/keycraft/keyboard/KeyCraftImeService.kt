@@ -14,6 +14,8 @@ class KeyCraftImeService : InputMethodService() {
     private var clipboardPickerOpen = false
     private var clipboardManager: ClipboardManager? = null
     private var pendingDirectClipboardText: String? = null
+    // A keyboard Copy command must never be interpreted as a request to paste.
+    private var suppressNextClipboardAutoPaste = false
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     override fun onCreate() {
@@ -42,17 +44,39 @@ class KeyCraftImeService : InputMethodService() {
         if (clip.itemCount <= 0) return
         val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
         ClipboardHistoryStore.add(this, text)
-        // Direct-input mode is opt-in. It only pastes while this IME still has
-        // a live focused editor connection; otherwise the item remains in history.
+
         if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
+            // A clipboard update closes any previously opened clipboard picker.
+            // Clipboard entries must not remain in the typing suggestion strip.
+            clipboardPickerOpen = false
+            val suppressPaste = suppressNextClipboardAutoPaste
+            suppressNextClipboardAutoPaste = false
             val connection = currentInputConnection
-            if (connection != null) {
-                connection.commitText(text, 1)
-                connection.finishComposingText()
-                composingWord = ""
+            if (suppressPaste) {
                 pendingDirectClipboardText = null
-            } else pendingDirectClipboardText = text
+            } else if (connection != null) {
+                commitClipboardTextIfNeeded(connection, text)
+                pendingDirectClipboardText = null
+            } else {
+                pendingDirectClipboardText = text
+            }
+            updateSuggestions()
         }
+    }
+
+    private fun commitClipboardTextIfNeeded(
+        connection: android.view.inputmethod.InputConnection,
+        text: String
+    ) {
+        // Copying selected text in the current field leaves that text immediately
+        // before the cursor (or still selected). Do not insert it a second time.
+        val selected = connection.getSelectedText(0)?.toString()
+        val before = connection.getTextBeforeCursor(text.length, 0)?.toString().orEmpty()
+        if (selected == text || before.endsWith(text)) return
+
+        connection.commitText(text, 1)
+        connection.finishComposingText()
+        composingWord = ""
     }
 
     override fun onDestroy() {
@@ -100,7 +124,13 @@ class KeyCraftImeService : InputMethodService() {
                 connection.commitText("\t", 1)
             }
             KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
-            KeyboardAction.Copy -> connection.performContextMenuAction(android.R.id.copy)
+            KeyboardAction.Copy -> {
+                // The copy action itself must never trigger Direct Input.
+                suppressNextClipboardAutoPaste = true
+                clipboardPickerOpen = false
+                connection.performContextMenuAction(android.R.id.copy)
+                updateSuggestions()
+            }
             KeyboardAction.Paste -> {
                 finishCurrentWord()
                 connection.performContextMenuAction(android.R.id.paste)
@@ -216,8 +246,9 @@ class KeyCraftImeService : InputMethodService() {
         updateSuggestions()
         if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
             pendingDirectClipboardText?.let { text ->
-                currentInputConnection?.commitText(text, 1)
-                currentInputConnection?.finishComposingText()
+                currentInputConnection?.let { connection ->
+                    commitClipboardTextIfNeeded(connection, text)
+                }
                 pendingDirectClipboardText = null
             }
         }
