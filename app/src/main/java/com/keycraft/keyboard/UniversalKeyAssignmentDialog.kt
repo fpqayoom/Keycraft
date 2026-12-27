@@ -14,7 +14,8 @@ internal fun UniversalKeyAssignmentDialog(
     initialOutput: String,
     initialDirectionalOutputs: Map<UnifiedSwipeDirection, KeyOutput> = emptyMap(),
     onDismiss: () -> Unit,
-    onSave: (String, KeyOutput, Map<UnifiedSwipeDirection, KeyOutput>) -> Unit
+    onSave: (String, KeyOutput, Map<UnifiedSwipeDirection, KeyOutput>) -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     val positions = listOf(
         UnifiedSwipeDirection.UP_LEFT, UnifiedSwipeDirection.UP, UnifiedSwipeDirection.UP_RIGHT,
@@ -96,14 +97,26 @@ internal fun UniversalKeyAssignmentDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    if (label.isNotBlank() && mainOutput.isNotBlank()) {
-                        onSave(label.trim(), LegacyKeyOutputCodec.decode(mainOutput), directional.toMap())
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Delete key", color = MaterialTheme.colorScheme.error)
                     }
-                },
-                enabled = label.isNotBlank() && mainOutput.isNotBlank()
-            ) { Text("Save key") }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        if (label.isNotBlank() && mainOutput.isNotBlank()) {
+                            onSave(label.trim(), LegacyKeyOutputCodec.decode(mainOutput), directional.toMap())
+                        }
+                    },
+                    enabled = label.isNotBlank() && mainOutput.isNotBlank()
+                ) { Text("Save key") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

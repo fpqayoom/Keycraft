@@ -120,6 +120,17 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         editingKey = null
         addKeyRow = null
     }
+    fun deleteKey(key: UnifiedKey) {
+        val current = layout ?: return
+        val layer = current.defaultLayer() ?: return
+        val rows = layer.rows.map { row -> row.filterNot { it.id == key.id } }
+        update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows) else it }))
+        if (selectedKeyId == key.id) selectedKeyId = null
+        editingKey = null
+        addKeyRow = null
+        keyBounds.remove(key.id)
+    }
+
     fun moveKey(keyId: String, target: Offset) {
         val current = layout ?: return
         val layer = current.defaultLayer() ?: return
@@ -275,7 +286,8 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
             onDismiss = { addKeyRow = null; editingKey = null },
             onSave = { label, output, directions ->
                 saveKey(key, targetRow, label, output, directions)
-            }
+            },
+            onDelete = key?.let { existingKey -> { deleteKey(existingKey) } }
         )
     }
 
