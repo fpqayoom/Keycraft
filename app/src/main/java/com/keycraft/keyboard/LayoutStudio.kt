@@ -132,6 +132,7 @@ fun LayoutStudioScreen(
                     Triple("Colemak", "Modern alternative", "Keeps many familiar positions while changing frequent letters."),
                     Triple("Workman", "Ergonomic alternative", "Another alternative designed around comfortable finger movement."),
                     Triple("PC Extended", "Computer-style", "Adds a number row above the full QWERTY letter rows."),
+                    Triple("PC Full", "Physical keyboard", "Adds function keys, Ctrl/Alt/Win, navigation, editing controls and a numeric keypad."),
                     Triple("Compact", "Minimal keys", "A compact three-row letter layout."),
                     Triple("Split", "Split-ready", "A separate profile intended for split keyboard settings.")
                 )
@@ -198,7 +199,7 @@ fun LayoutStudioScreen(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("QWERTY", "AZERTY", "QWERTZ", "Dvorak", "Colemak", "Workman", "PC Extended", "Compact", "Split").forEach { preset ->
+                    listOf("QWERTY", "AZERTY", "QWERTZ", "Dvorak", "Colemak", "Workman", "PC Extended", "PC Full", "Compact", "Split").forEach { preset ->
                         FilterChip(
                             selected = selectedPreset == preset,
                             onClick = { selectedPreset = preset },

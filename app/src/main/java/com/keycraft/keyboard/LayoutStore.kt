@@ -18,7 +18,7 @@ object LayoutStore {
 
     val presets = listOf(
         "QWERTY", "AZERTY", "QWERTZ", "Dvorak", "Colemak", "Workman",
-        "PC Extended", "Compact", "Split"
+        "PC Extended", "PC Full", "Compact", "Split"
     ).toSet()
 
     private fun prefs(context: Context) =

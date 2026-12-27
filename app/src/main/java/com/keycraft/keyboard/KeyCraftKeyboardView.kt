@@ -32,6 +32,7 @@ sealed class KeyboardAction {
     data object Copy : KeyboardAction()
     data object Paste : KeyboardAction()
     data object OpenClipboard : KeyboardAction()
+    data class PhysicalKey(val keyCode: Int, val metaState: Int = 0) : KeyboardAction()
 }
 
 private data class Key(
@@ -73,6 +74,9 @@ class KeyCraftKeyboardView(
     }
 
     private var shifted = false
+    private var ctrlLatched = false
+    private var altLatched = false
+    private var metaLatched = false
     private var symbols = false
     private var hitBoxes: List<Pair<RectF, Key>> = emptyList()
     private var activePreset = "QWERTY"
@@ -204,7 +208,26 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
+        if (key.value.startsWith("pc:")) {
+            val name = key.value.removePrefix("pc:")
+            val code = physicalKeyCode(name)
+            if (code != 0) {
+                val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                    (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                    (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                    (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                playKeyFeedback()
+                dispatch(KeyboardAction.PhysicalKey(code, meta))
+                if (ctrlLatched || altLatched || metaLatched) {
+                    ctrlLatched = false; altLatched = false; metaLatched = false
+                }
+            }
+            return
+        }
         when (key.value) {
+            "ctrl" -> { ctrlLatched = !ctrlLatched; invalidate(); return }
+            "alt" -> { altLatched = !altLatched; invalidate(); return }
+            "meta" -> { metaLatched = !metaLatched; invalidate(); return }
             "backspace" -> {
                 playKeyFeedback()
                 dispatch(KeyboardAction.Backspace)
@@ -216,6 +239,56 @@ class KeyCraftKeyboardView(
             shifted = false
             invalidate()
         }
+    }
+
+    private fun physicalKeyCode(name: String): Int = when (name) {
+        "ESC" -> android.view.KeyEvent.KEYCODE_ESCAPE
+        "F1" -> android.view.KeyEvent.KEYCODE_F1
+        "F2" -> android.view.KeyEvent.KEYCODE_F2
+        "F3" -> android.view.KeyEvent.KEYCODE_F3
+        "F4" -> android.view.KeyEvent.KEYCODE_F4
+        "F5" -> android.view.KeyEvent.KEYCODE_F5
+        "F6" -> android.view.KeyEvent.KEYCODE_F6
+        "F7" -> android.view.KeyEvent.KEYCODE_F7
+        "F8" -> android.view.KeyEvent.KEYCODE_F8
+        "F9" -> android.view.KeyEvent.KEYCODE_F9
+        "F10" -> android.view.KeyEvent.KEYCODE_F10
+        "F11" -> android.view.KeyEvent.KEYCODE_F11
+        "F12" -> android.view.KeyEvent.KEYCODE_F12
+        "TAB" -> android.view.KeyEvent.KEYCODE_TAB
+        "CAPS" -> android.view.KeyEvent.KEYCODE_CAPS_LOCK
+        "ALT_RIGHT" -> android.view.KeyEvent.KEYCODE_ALT_RIGHT
+        "MENU" -> android.view.KeyEvent.KEYCODE_MENU
+        "INSERT" -> android.view.KeyEvent.KEYCODE_INSERT
+        "HOME" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
+        "PAGE_UP" -> android.view.KeyEvent.KEYCODE_PAGE_UP
+        "FORWARD_DEL" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
+        "MOVE_END" -> android.view.KeyEvent.KEYCODE_MOVE_END
+        "PAGE_DOWN" -> android.view.KeyEvent.KEYCODE_PAGE_DOWN
+        "DPAD_LEFT" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        "DPAD_UP" -> android.view.KeyEvent.KEYCODE_DPAD_UP
+        "DPAD_DOWN" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        "DPAD_RIGHT" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        "SYSRQ" -> android.view.KeyEvent.KEYCODE_SYSRQ
+        "SCROLL_LOCK" -> android.view.KeyEvent.KEYCODE_SCROLL_LOCK
+        "BREAK" -> android.view.KeyEvent.KEYCODE_BREAK
+        "NUM" -> android.view.KeyEvent.KEYCODE_NUM_LOCK
+        "NUM_DIV" -> android.view.KeyEvent.KEYCODE_NUMPAD_DIVIDE
+        "NUM_MUL" -> android.view.KeyEvent.KEYCODE_NUMPAD_MULTIPLY
+        "NUM_SUB" -> android.view.KeyEvent.KEYCODE_NUMPAD_SUBTRACT
+        "NUM_ADD" -> android.view.KeyEvent.KEYCODE_NUMPAD_ADD
+        "NUM7" -> android.view.KeyEvent.KEYCODE_NUMPAD_7
+        "NUM8" -> android.view.KeyEvent.KEYCODE_NUMPAD_8
+        "NUM9" -> android.view.KeyEvent.KEYCODE_NUMPAD_9
+        "NUM4" -> android.view.KeyEvent.KEYCODE_NUMPAD_4
+        "NUM5" -> android.view.KeyEvent.KEYCODE_NUMPAD_5
+        "NUM6" -> android.view.KeyEvent.KEYCODE_NUMPAD_6
+        "NUM1" -> android.view.KeyEvent.KEYCODE_NUMPAD_1
+        "NUM2" -> android.view.KeyEvent.KEYCODE_NUMPAD_2
+        "NUM3" -> android.view.KeyEvent.KEYCODE_NUMPAD_3
+        "NUM0" -> android.view.KeyEvent.KEYCODE_NUMPAD_0
+        "NUM_DOT" -> android.view.KeyEvent.KEYCODE_NUMPAD_DOT
+        else -> 0
     }
 
     private fun cancelRepeat() {
@@ -285,6 +358,23 @@ class KeyCraftKeyboardView(
     private fun letterRows(): List<List<Key>> {
         val layout = LayoutStore.getActive(context)
         activePreset = layout.preset
+        if (layout.preset == "PC Full") {
+            fun key(label: String, value: String = label, weight: Float = 1f, kind: String = "normal") =
+                Key(label, value, weight, kind)
+            return listOf(
+                listOf(key("Esc", "pc:ESC"), key("F1", "pc:F1"), key("F2", "pc:F2"), key("F3", "pc:F3"), key("F4", "pc:F4"),
+                    key("F5", "pc:F5"), key("F6", "pc:F6"), key("F7", "pc:F7"), key("F8", "pc:F8"),
+                    key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"), key("F12", "pc:F12")),
+                listOf(key("`", "`"), key("1"), key("2"), key("3"), key("4"), key("5"), key("6"), key("7"), key("8"), key("9"), key("0"), key("-", "-"), key("=", "="), key("⌫", "backspace", 1.8f, "special")),
+                listOf(key("Tab", "pc:TAB", 1.5f, "special"), key("Q"), key("W"), key("E"), key("R"), key("T"), key("Y"), key("U"), key("I"), key("O"), key("P"), key("[", "["), key("]", "]"), key("\\", "\\", 1.5f)),
+                listOf(key("Caps", "pc:CAPS", 1.7f, "special"), key("A"), key("S"), key("D"), key("F"), key("G"), key("H"), key("J"), key("K"), key("L"), key(";", ";"), key("'", "'"), key("Enter", "enter", 1.8f, "special")),
+                listOf(key("Shift", "shift", 1.8f, "special"), key("Z"), key("X"), key("C"), key("V"), key("B"), key("N"), key("M"), key(",", ","), key(".", "."), key("/", "/"), key("Shift", "shift", 1.8f, "special")),
+                listOf(key("Ctrl", "ctrl", 1.4f, "special"), key("Win", "meta", 1.2f, "special"), key("Alt", "alt", 1.2f, "special"), key("Space", "space", 5f, "special"), key("AltGr", "pc:ALT_RIGHT", 1.2f, "special"), key("Menu", "pc:MENU", 1.2f, "special"), key("Ctrl", "ctrl", 1.4f, "special")),
+                listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"), key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT")),
+                listOf(key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"), key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB")),
+                listOf(key("7", "pc:NUM7"), key("8", "pc:NUM8"), key("9", "pc:NUM9"), key("+", "pc:NUM_ADD"), key("4", "pc:NUM4"), key("5", "pc:NUM5"), key("6", "pc:NUM6"), key("1", "pc:NUM1"), key("2", "pc:NUM2"), key("3", "pc:NUM3"), key("0", "pc:NUM0", 2f), key(".", "pc:NUM_DOT"))
+            )
+        }
         val rows = AdvancedKeyStore.get(context, layout).rows.map { row ->
             row.map { editable ->
                 val actionValue = when (editable.behavior) {
@@ -339,7 +429,11 @@ class KeyCraftKeyboardView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val desiredHeight = (resources.displayMetrics.density * if (floatingMode) 310 else 270).toInt()
+        val desiredHeight = (resources.displayMetrics.density * when {
+            activePreset == "PC Full" -> if (floatingMode) 510 else 470
+            floatingMode -> 310
+            else -> 270
+        }).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 

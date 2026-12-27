@@ -81,6 +81,7 @@ object AdvancedKeyStore {
             "Colemak" -> listOf("QWFPGJLUY", "ARSTDHNEIO", "ZXCVBKM")
             "Workman" -> listOf("QWDRBJFUP", "ASHTGYNEOI", "ZXMCVKL")
             "PC Extended" -> listOf("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+            "PC Full" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             "Compact" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             "Split" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             else -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")

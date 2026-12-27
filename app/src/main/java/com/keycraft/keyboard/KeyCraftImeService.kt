@@ -166,6 +166,27 @@ class KeyCraftImeService : InputMethodService() {
                 finishCurrentWord()
                 connection.performContextMenuAction(android.R.id.paste)
             }
+            is KeyboardAction.PhysicalKey -> {
+                finishCurrentWord()
+                val down = android.view.KeyEvent(
+                    android.os.SystemClock.uptimeMillis(),
+                    android.os.SystemClock.uptimeMillis(),
+                    android.view.KeyEvent.ACTION_DOWN,
+                    action.keyCode,
+                    0,
+                    action.metaState
+                )
+                val up = android.view.KeyEvent(
+                    android.os.SystemClock.uptimeMillis(),
+                    android.os.SystemClock.uptimeMillis(),
+                    android.view.KeyEvent.ACTION_UP,
+                    action.keyCode,
+                    0,
+                    action.metaState
+                )
+                connection.sendKeyEvent(down)
+                connection.sendKeyEvent(up)
+            }
         }
     }
 
