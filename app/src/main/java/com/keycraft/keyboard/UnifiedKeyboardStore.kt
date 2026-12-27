@@ -50,6 +50,26 @@ object UnifiedKeyboardStore {
         return prefs(context).edit().putString(DATA, encoded).commit()
     }
 
+    fun rename(context: Context, id: String, name: String): UnifiedKeyboardLayout? {
+        val current = get(context, id) ?: return null
+        val clean = name.trim().take(80)
+        if (clean.isBlank()) return null
+        val updated = current.copy(name = clean)
+        return updated.takeIf { save(context, it) }
+    }
+
+    fun duplicate(context: Context, source: UnifiedKeyboardLayout, name: String = source.name + " (Copy)"): UnifiedKeyboardLayout? {
+        val copy = source.copy(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().take(80).ifBlank { "My Layout" },
+            builtIn = false,
+            layers = source.layers.map { layer ->
+                layer.copy(rows = layer.rows.map { row -> row.map { key -> key.copy(id = UUID.randomUUID().toString()) } })
+            }
+        )
+        return copy.takeIf { save(context, it) }
+    }
+
     fun createBlank(context: Context, name: String = "My Layout"): UnifiedKeyboardLayout? {
         val layer = UnifiedKeyboardLayer(
             id = "base",
