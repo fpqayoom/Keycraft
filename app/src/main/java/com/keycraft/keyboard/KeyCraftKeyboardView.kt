@@ -2,6 +2,8 @@
 package com.keycraft.keyboard
 
 import android.content.Context
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
@@ -13,6 +15,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.PointF
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.view.MotionEvent
@@ -20,6 +23,7 @@ import android.view.View
 
 sealed class KeyboardAction {
     data class Commit(val text: String) : KeyboardAction()
+    data class GlideCandidates(val words: List<String>) : KeyboardAction()
     data object Backspace : KeyboardAction()
     data object Enter : KeyboardAction()
     data object SwitchLayout : KeyboardAction()
@@ -27,6 +31,8 @@ sealed class KeyboardAction {
     data object SelectAll : KeyboardAction()
     data object Copy : KeyboardAction()
     data object Paste : KeyboardAction()
+    data object OpenClipboard : KeyboardAction()
+    data class PhysicalKey(val keyCode: Int, val metaState: Int = 0) : KeyboardAction()
 }
 
 private data class Key(
@@ -43,7 +49,8 @@ private data class Key(
 class KeyCraftKeyboardView(
     context: Context,
     private val dispatch: (KeyboardAction) -> Unit,
-    private val onSuggestionSelected: (String) -> Unit = {}
+    private val onSuggestionSelected: (String) -> Unit = {},
+    private val onFloatingDrag: (Float, Float) -> Unit = { _, _ -> }
 ) : View(context) {
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -67,6 +74,9 @@ class KeyCraftKeyboardView(
     }
 
     private var shifted = false
+    private var ctrlLatched = false
+    private var altLatched = false
+    private var metaLatched = false
     private var symbols = false
     private var hitBoxes: List<Pair<RectF, Key>> = emptyList()
     private var activePreset = "QWERTY"
@@ -89,6 +99,38 @@ class KeyCraftKeyboardView(
     private var suggestions: List<String> = emptyList()
     private var suggestionBoxes: List<Pair<RectF, String>> = emptyList()
     private var pressedSuggestion: String? = null
+    private var clipboardButtonBounds: RectF? = null
+    private var clipboardButtonPressed = false
+    private val glidePath = mutableListOf<String>()
+    private val glidePoints = mutableListOf<PointF>()
+    private var glideRecognized = false
+    private var animationConfig = KeyPressAnimationStore.load(context)
+    private var animationKey: Key? = null
+    private var pressProgress = 0f
+    private var pressAnimator: ValueAnimator? = null
+    private var floatingMode = false
+    private var draggingFloatingHandle = false
+    private var lastDragX = 0f
+    private var lastDragY = 0f
+
+    private fun animateKeyPress(key: Key?, down: Boolean) {
+        if (!animationConfig.enabled) return
+        pressAnimator?.cancel()
+        if (down) animationKey = key
+        val target = if (down) 1f else 0f
+        pressAnimator = ValueAnimator.ofFloat(pressProgress, target).apply {
+            duration = animationConfig.durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                pressProgress = it.animatedValue as Float
+                if (pressProgress <= 0.001f && !down) animationKey = null
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    fun setFloatingMode(enabled: Boolean) { floatingMode = enabled; requestLayout(); invalidate() }
 
     fun setSuggestions(words: List<String>) {
         suggestions = words.take(3)
@@ -166,7 +208,48 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
+        if (ctrlLatched || altLatched || metaLatched) {
+            val code = when (key.value) {
+                "space" -> android.view.KeyEvent.KEYCODE_SPACE
+                "backspace" -> android.view.KeyEvent.KEYCODE_DEL
+                "enter" -> android.view.KeyEvent.KEYCODE_ENTER
+                else -> if (key.value.length == 1) physicalCharacterKeyCode(key.value) else 0
+            }
+            if (code != 0) {
+                val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                    (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                    (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                    (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                playKeyFeedback()
+                dispatch(KeyboardAction.PhysicalKey(code, meta))
+                ctrlLatched = false; altLatched = false; metaLatched = false
+                shifted = false
+                invalidate()
+                return
+            }
+        }
+        if (key.value.startsWith("pc:")) {
+            val name = key.value.removePrefix("pc:")
+            val code = physicalKeyCode(name)
+            if (code != 0) {
+                val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                    (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                    (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                    (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                playKeyFeedback()
+                dispatch(KeyboardAction.PhysicalKey(code, meta))
+                if (ctrlLatched || altLatched || metaLatched) {
+                    ctrlLatched = false; altLatched = false; metaLatched = false
+                }
+                if (shifted) shifted = false
+                invalidate()
+            }
+            return
+        }
         when (key.value) {
+            "ctrl" -> { ctrlLatched = !ctrlLatched; invalidate(); return }
+            "alt" -> { altLatched = !altLatched; invalidate(); return }
+            "meta" -> { metaLatched = !metaLatched; invalidate(); return }
             "backspace" -> {
                 playKeyFeedback()
                 dispatch(KeyboardAction.Backspace)
@@ -178,6 +261,67 @@ class KeyCraftKeyboardView(
             shifted = false
             invalidate()
         }
+    }
+
+    private fun physicalCharacterKeyCode(value: String): Int {
+        val upper = value.uppercase()
+        val named = when (upper) {
+            ";" -> "SEMICOLON"; "'" -> "APOSTROPHE"; "," -> "COMMA"; "." -> "PERIOD"
+            "/" -> "SLASH"; "[" -> "LEFT_BRACKET"; "]" -> "RIGHT_BRACKET"
+            "\\" -> "BACKSLASH"; "`" -> "GRAVE"; "-" -> "MINUS"; "=" -> "EQUALS"
+            else -> upper
+        }
+        return android.view.KeyEvent.keyCodeFromString("KEYCODE_$named")
+    }
+
+    private fun physicalKeyCode(name: String): Int = when (name) {
+        "ESC" -> android.view.KeyEvent.KEYCODE_ESCAPE
+        "F1" -> android.view.KeyEvent.KEYCODE_F1
+        "F2" -> android.view.KeyEvent.KEYCODE_F2
+        "F3" -> android.view.KeyEvent.KEYCODE_F3
+        "F4" -> android.view.KeyEvent.KEYCODE_F4
+        "F5" -> android.view.KeyEvent.KEYCODE_F5
+        "F6" -> android.view.KeyEvent.KEYCODE_F6
+        "F7" -> android.view.KeyEvent.KEYCODE_F7
+        "F8" -> android.view.KeyEvent.KEYCODE_F8
+        "F9" -> android.view.KeyEvent.KEYCODE_F9
+        "F10" -> android.view.KeyEvent.KEYCODE_F10
+        "F11" -> android.view.KeyEvent.KEYCODE_F11
+        "F12" -> android.view.KeyEvent.KEYCODE_F12
+        "TAB" -> android.view.KeyEvent.KEYCODE_TAB
+        "CAPS" -> android.view.KeyEvent.KEYCODE_CAPS_LOCK
+        "ALT_RIGHT" -> android.view.KeyEvent.KEYCODE_ALT_RIGHT
+        "MENU" -> android.view.KeyEvent.KEYCODE_MENU
+        "INSERT" -> android.view.KeyEvent.KEYCODE_INSERT
+        "HOME" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
+        "PAGE_UP" -> android.view.KeyEvent.KEYCODE_PAGE_UP
+        "FORWARD_DEL" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
+        "MOVE_END" -> android.view.KeyEvent.KEYCODE_MOVE_END
+        "PAGE_DOWN" -> android.view.KeyEvent.KEYCODE_PAGE_DOWN
+        "DPAD_LEFT" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        "DPAD_UP" -> android.view.KeyEvent.KEYCODE_DPAD_UP
+        "DPAD_DOWN" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        "DPAD_RIGHT" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        "SYSRQ" -> android.view.KeyEvent.KEYCODE_SYSRQ
+        "SCROLL_LOCK" -> android.view.KeyEvent.KEYCODE_SCROLL_LOCK
+        "BREAK" -> android.view.KeyEvent.KEYCODE_BREAK
+        "NUM" -> android.view.KeyEvent.KEYCODE_NUM_LOCK
+        "NUM_DIV" -> android.view.KeyEvent.KEYCODE_NUMPAD_DIVIDE
+        "NUM_MUL" -> android.view.KeyEvent.KEYCODE_NUMPAD_MULTIPLY
+        "NUM_SUB" -> android.view.KeyEvent.KEYCODE_NUMPAD_SUBTRACT
+        "NUM_ADD" -> android.view.KeyEvent.KEYCODE_NUMPAD_ADD
+        "NUM7" -> android.view.KeyEvent.KEYCODE_NUMPAD_7
+        "NUM8" -> android.view.KeyEvent.KEYCODE_NUMPAD_8
+        "NUM9" -> android.view.KeyEvent.KEYCODE_NUMPAD_9
+        "NUM4" -> android.view.KeyEvent.KEYCODE_NUMPAD_4
+        "NUM5" -> android.view.KeyEvent.KEYCODE_NUMPAD_5
+        "NUM6" -> android.view.KeyEvent.KEYCODE_NUMPAD_6
+        "NUM1" -> android.view.KeyEvent.KEYCODE_NUMPAD_1
+        "NUM2" -> android.view.KeyEvent.KEYCODE_NUMPAD_2
+        "NUM3" -> android.view.KeyEvent.KEYCODE_NUMPAD_3
+        "NUM0" -> android.view.KeyEvent.KEYCODE_NUMPAD_0
+        "NUM_DOT" -> android.view.KeyEvent.KEYCODE_NUMPAD_DOT
+        else -> 0
     }
 
     private fun cancelRepeat() {
@@ -247,6 +391,35 @@ class KeyCraftKeyboardView(
     private fun letterRows(): List<List<Key>> {
         val layout = LayoutStore.getActive(context)
         activePreset = layout.preset
+        if (layout.preset == "PC Full") {
+            fun key(label: String, value: String = label, weight: Float = 1f, kind: String = "normal") =
+                Key(label, value, weight, kind)
+            val pc = PcKeyboardStore.load(context)
+            val rows = mutableListOf<List<Key>>()
+            if (pc.showFunctionRow) {
+                rows += listOf(
+                    key("Esc", "pc:ESC"), key("F1", "pc:F1"), key("F2", "pc:F2"), key("F3", "pc:F3"),
+                    key("F4", "pc:F4"), key("F5", "pc:F5"), key("F6", "pc:F6"), key("F7", "pc:F7"),
+                    key("F8", "pc:F8"), key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"), key("F12", "pc:F12")
+                )
+            }
+            rows += listOf(
+                listOf(key("`", "`"), key("1"), key("2"), key("3"), key("4"), key("5"), key("6"), key("7"), key("8"), key("9"), key("0"), key("-", "-"), key("=", "="), key("⌫", "backspace", 1.8f, "special")),
+                listOf(key("Tab", "pc:TAB", 1.5f, "special"), key("Q"), key("W"), key("E"), key("R"), key("T"), key("Y"), key("U"), key("I"), key("O"), key("P"), key("[", "["), key("]", "]"), key("\\", "\\", 1.5f)),
+                listOf(key("Caps", "pc:CAPS", 1.7f, "special"), key("A"), key("S"), key("D"), key("F"), key("G"), key("H"), key("J"), key("K"), key("L"), key(";", ";"), key("'", "'"), key("Enter", "enter", 1.8f, "special")),
+                listOf(key("Shift", "shift", 1.8f, "special"), key("Z"), key("X"), key("C"), key("V"), key("B"), key("N"), key("M"), key(",", ","), key(".", "."), key("/", "/"), key("Shift", "shift", 1.8f, "special")),
+                listOf(key("Ctrl", "ctrl", 1.4f, "special"), key("Win", "meta", 1.2f, "special"), key("Alt", "alt", 1.2f, "special"), key("Space", "space", 5f, "special"), key("AltGr", "pc:ALT_RIGHT", 1.2f, "special"), key("Menu", "pc:MENU", 1.2f, "special"), key("Ctrl", "ctrl", 1.4f, "special"))
+            )
+            if (pc.showNavigationCluster) rows += listOf(
+                listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"), key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT")),
+                listOf(key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"))
+            )
+            if (pc.showNumpad) rows += listOf(
+                listOf(key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB")),
+                listOf(key("7", "pc:NUM7"), key("8", "pc:NUM8"), key("9", "pc:NUM9"), key("+", "pc:NUM_ADD"), key("4", "pc:NUM4"), key("5", "pc:NUM5"), key("6", "pc:NUM6"), key("1", "pc:NUM1"), key("2", "pc:NUM2"), key("3", "pc:NUM3"), key("0", "pc:NUM0", 2f), key(".", "pc:NUM_DOT"))
+            )
+            return rows
+        }
         val rows = AdvancedKeyStore.get(context, layout).rows.map { row ->
             row.map { editable ->
                 val actionValue = when (editable.behavior) {
@@ -284,12 +457,15 @@ class KeyCraftKeyboardView(
     }
 
     fun refreshKeyboard() {
+        activePreset = LayoutStore.getActive(context).preset
         refreshFeedbackConfig()
+        requestLayout()
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
         cancelRepeat()
+        pressAnimator?.cancel()
         toneGenerator?.release()
         toneGenerator = null
         themeBackgroundBitmap?.recycle()
@@ -300,13 +476,22 @@ class KeyCraftKeyboardView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val desiredHeight = (resources.displayMetrics.density * 270).toInt()
+        activePreset = LayoutStore.getActive(context).preset
+        val desiredHeight = (resources.displayMetrics.density * when {
+            activePreset == "PC Full" -> {
+                val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
+                if (landscape) 390 else if (floatingMode) 540 else 520
+            }
+            floatingMode -> 310
+            else -> 270
+        }).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         swipeConfig = SwipeTypingSettings.load(context)
+        animationConfig = KeyPressAnimationStore.load(context)
         val theme = KeyboardThemeStore.load(context)
         bg.color = theme.backgroundColor
         keyPaint.color = theme.keyColor
@@ -348,19 +533,42 @@ class KeyCraftKeyboardView(
 
         val gap = theme.keySpacingDp * density
         val pad = 5f * density
-        val top = 48f * density
-        val rowHeight = (height - top - 12f * density) / 4.25f
+        val top = (if (floatingMode) 76f else 48f) * density
 
         val suggestionRects = mutableListOf<Pair<RectF, String>>()
+        val barTop = (if (floatingMode) 34f else 5f) * density
+        val barBottom = (if (floatingMode) 71f else 42f) * density
+        val clipboardRect = RectF(4f * density, barTop, 44f * density, barBottom)
+        clipboardButtonBounds = clipboardRect
+        val clipboardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (clipboardButtonPressed) theme.accentColor else theme.keyColor
+        }
+        canvas.drawRoundRect(clipboardRect, 9f * density, 9f * density, clipboardPaint)
+        if (floatingMode) {
+            val handle = RectF(width * 0.38f, 5f * density, width * 0.62f, 25f * density)
+            val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.secondaryTextColor }
+            canvas.drawRoundRect(handle, 10f * density, 10f * density, handlePaint)
+            val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.textColor; textAlign = Paint.Align.CENTER; textSize = 9f * density
+            }
+            canvas.drawText("DRAG TO MOVE", width / 2f, 19f * density, hint)
+        }
+        val clipboardText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.textColor
+            textAlign = Paint.Align.CENTER
+            textSize = 21f * density
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val clipboardBaseline = clipboardRect.centerY() - (clipboardText.ascent() + clipboardText.descent()) / 2f
+        canvas.drawText("▣", clipboardRect.centerX(), clipboardBaseline, clipboardText)
         if (suggestions.isNotEmpty()) {
-            val barTop = 5f * density
-            val barBottom = 42f * density
-            val slotWidth = width.toFloat() / suggestions.size
+            val left = 48f * density
+            val slotWidth = (width.toFloat() - left) / suggestions.size
             suggestions.forEachIndexed { index, word ->
                 val rect = RectF(
-                    index * slotWidth + 3f * density,
+                    left + index * slotWidth + 3f * density,
                     barTop,
-                    (index + 1) * slotWidth - 3f * density,
+                    left + (index + 1) * slotWidth - 3f * density,
                     barBottom
                 )
                 val suggestionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -396,6 +604,14 @@ class KeyCraftKeyboardView(
                 ) + listOf(Key("⌫", "backspace", 1.25f, "special"))
         )
 
+        val isPcFull = activePreset == "PC Full"
+        // PC Full uses the entire keyboard surface for its physical-key rows.
+        // Other layouts keep their normal bottom action row.
+        val pcConfig = if (isPcFull) PcKeyboardStore.load(context) else PcKeyboardConfig()
+        val rowHeight = (height - top - 10f * density) /
+            (activeRows.size + if (isPcFull) 0.2f else 1.25f) *
+            (if (isPcFull) pcConfig.keySizePercent / 100f else 1f)
+        val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
             val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat()
@@ -403,7 +619,7 @@ class KeyCraftKeyboardView(
                 gap * (keys.size - 1) - centerGap
 
             var x = pad
-            if (rowIndex == 1 && activePreset == "QWERTY" && !symbols) {
+            if (rowIndex == 1 && activePreset in setOf("QWERTY", "PC Extended") && !symbols) {
                 x += 10f * density
             }
 
@@ -419,14 +635,31 @@ class KeyCraftKeyboardView(
                     rowTop + (rowHeight + keyHeight) / 2f
                 )
 
-                val accent = key.value in listOf(
-                    "enter", "shift", "backspace", "symbols"
-                )
+                val accent = key.value in listOf("enter", "shift", "backspace", "symbols") ||
+                    (key.value == "ctrl" && ctrlLatched) ||
+                    (key.value == "alt" && altLatched) ||
+                    (key.value == "meta" && metaLatched)
                 val keyRadius = theme.cornerRadiusDp * density
-                canvas.drawRoundRect(
-                    rect, keyRadius, keyRadius,
-                    if (accent) accentPaint else keyPaint
-                )
+                val animating = animationConfig.enabled && animationKey?.value == key.value && animationKey?.kind == key.kind
+                val progress = if (animating) pressProgress else 0f
+                val drawRect = RectF(rect)
+                if (animating && animationConfig.style == KeyPressAnimationStyle.SCALE) {
+                    val scale = 1f - 0.10f * animationConfig.intensity * progress
+                    val halfW = drawRect.width() * scale / 2f
+                    val halfH = drawRect.height() * scale / 2f
+                    drawRect.set(drawRect.centerX()-halfW,drawRect.centerY()-halfH,drawRect.centerX()+halfW,drawRect.centerY()+halfH)
+                }
+                if (animating && animationConfig.style == KeyPressAnimationStyle.GLOW && progress > 0f) {
+                    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=theme.accentColor; alpha=(110*animationConfig.intensity*progress).toInt().coerceIn(0,120) }
+                    val glowRect=RectF(rect).apply { inset(-3f*density,-3f*density) }
+                    canvas.drawRoundRect(glowRect,keyRadius+4f*density,keyRadius+4f*density,glow)
+                }
+                if (animating && animationConfig.style == KeyPressAnimationStyle.RIPPLE && progress > 0f) {
+                    val ripple=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=theme.textColor; alpha=(95*animationConfig.intensity*progress).toInt().coerceIn(0,100); style=Paint.Style.STROKE; strokeWidth=2f*density }
+                    val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
+                    canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
+                }
+                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else keyPaint)
                 if (theme.borderWidthDp > 0f) {
                     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -502,7 +735,10 @@ class KeyCraftKeyboardView(
                     }
                 } else {
                     val paint = if (label.length > 2) smallPaint else textPaint
-                    paint.textSize = when {
+                    paint.textSize = if (isPcFull) {
+                        if (label.length > 3 || pcConfig.compactLabels) minOf(11f * density, rowHeight * 0.34f)
+                        else minOf(15f * density, rowHeight * 0.44f)
+                    } else when {
                         label.length > 3 -> 25f * density
                         label.length > 1 -> 31f * density
                         else -> 40f * density
@@ -516,8 +752,15 @@ class KeyCraftKeyboardView(
             }
         }
 
-        val bottomY = top + 3 * (rowHeight + gap)
-        val bottomKeys = listOf(
+        val bottomY = top + activeRows.size * (rowHeight + gap)
+        val bottomKeys = if (isPcFull) emptyList() else if (splitConfig.enabled) listOf(
+            Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
+            Key(",", ",", 0.8f),
+            Key("space", "space", 2.3f),
+            Key("space", "space", 2.3f),
+            Key(".", ".", 0.8f),
+            Key("↵", "enter", 1.2f, "special")
+        ) else listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),
             Key("English (US)", "space", 4.6f),
@@ -526,19 +769,28 @@ class KeyCraftKeyboardView(
         )
 
         val totalWeight = bottomKeys.sumOf { it.weight.toDouble() }.toFloat()
-        val available = width - 2 * pad - gap * (bottomKeys.size - 1)
-        var x = pad
+        val bottomGap = splitConfig.centerGapDp * density
+        val halfWidth = (width - 2 * pad - bottomGap) / 2f
+        val leftCount = if (splitConfig.enabled) 3 else bottomKeys.size
+        val leftWeight = bottomKeys.take(leftCount).sumOf { it.weight.toDouble() }.toFloat()
+        val rightWeight = bottomKeys.drop(leftCount).sumOf { it.weight.toDouble() }.toFloat()
+        val leftAvailable = if (splitConfig.enabled) halfWidth - gap * (leftCount - 1) else width - 2 * pad - gap * (bottomKeys.size - 1)
+        val rightAvailable = halfWidth - gap * (bottomKeys.size - leftCount - 1)
+        var leftX = pad
+        var rightX = pad + halfWidth + bottomGap
 
-        bottomKeys.forEach { key ->
-            val w = available * key.weight / totalWeight
+        bottomKeys.forEachIndexed { index, key ->
+            val leftSide = !splitConfig.enabled || index < leftCount
+            val w = if (splitConfig.enabled) {
+                if (leftSide) leftAvailable * key.weight / leftWeight
+                else rightAvailable * key.weight / rightWeight
+            } else leftAvailable * key.weight / totalWeight
+            val x = if (leftSide) leftX else rightX
             val rect = RectF(x, bottomY, x + w, height - 7f * density)
             val accent = key.value == "enter" || key.value == "symbols"
 
             val keyRadius = theme.cornerRadiusDp * density
-            canvas.drawRoundRect(
-                rect, keyRadius, keyRadius,
-                if (accent) accentPaint else keyPaint
-            )
+            canvas.drawRoundRect(rect, keyRadius, keyRadius, if (accent) accentPaint else keyPaint)
             if (theme.borderWidthDp > 0f) {
                 val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -547,17 +799,65 @@ class KeyCraftKeyboardView(
                 }
                 canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
             }
-
             val paint = if (key.label.length > 3) smallPaint else textPaint
-            paint.textSize = if (key.label.length > 3) 23f * density else 32f * density
-            val baseline = rect.centerY() -
-                (paint.ascent() + paint.descent()) / 2
+            paint.textSize = if (isPcFull) minOf(12f * density, rect.height() * 0.42f)
+                else if (key.label.length > 3) 23f * density else 32f * density
+            val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
             canvas.drawText(key.label, rect.centerX(), baseline, paint)
             boxes += rect to key
-            x += w + gap
+            if (leftSide) leftX = rect.right + gap else rightX = rect.right + gap
         }
 
         hitBoxes = boxes
+
+        // Live glide visualization: draw the finger trail above the keys so
+        // users can see exactly which route the keyboard is tracking.
+        if (swipeConfig.glideTypingEnabled && glideRecognized && glidePath.size >= 2 && glidePoints.isNotEmpty()) {
+            val densityForTrail = resources.displayMetrics.density
+            val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.accentColor
+                style = Paint.Style.STROKE
+                strokeWidth = 5f * densityForTrail
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                alpha = 235
+            }
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.accentColor
+                style = Paint.Style.STROKE
+                strokeWidth = 12f * densityForTrail
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                alpha = 65
+            }
+            if (glidePoints.size > 1) {
+                val trail = android.graphics.Path().apply {
+                    moveTo(glidePoints.first().x, glidePoints.first().y)
+                    glidePoints.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                canvas.drawPath(trail, glowPaint)
+                canvas.drawPath(trail, trailPaint)
+            }
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.textColor
+                style = Paint.Style.FILL
+            }
+            glidePoints.forEachIndexed { index, point ->
+                canvas.drawCircle(point.x, point.y, (if (index == glidePoints.lastIndex) 7f else 4f) * densityForTrail, dotPaint)
+            }
+            val pathLabel = glidePath.joinToString("").take(22)
+            if (pathLabel.isNotEmpty()) {
+                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.textColor
+                    textAlign = Paint.Align.CENTER
+                    textSize = 14f * densityForTrail
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setShadowLayer(4f * densityForTrail, 0f, 1f * densityForTrail, 0xCC000000.toInt())
+                }
+                val labelY = (glidePoints.first().y - 22f * densityForTrail).coerceAtLeast(16f * densityForTrail)
+                canvas.drawText(pathLabel, glidePoints.first().x, labelY, labelPaint)
+            }
+        }
 
         // Enlarged key preview appears above the key being held.
         val previewKey = popupKey
@@ -651,21 +951,55 @@ class KeyCraftKeyboardView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val dragHandleHeight = 28f * resources.displayMetrics.density
+        if (floatingMode && (draggingFloatingHandle ||
+                (event.actionMasked == MotionEvent.ACTION_DOWN && event.y <= dragHandleHeight))) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    draggingFloatingHandle = true
+                    lastDragX = event.rawX
+                    lastDragY = event.rawY
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - lastDragX
+                    val dy = event.rawY - lastDragY
+                    lastDragX = event.rawX
+                    lastDragY = event.rawY
+                    onFloatingDrag(dx, dy)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    draggingFloatingHandle = false
+                    return true
+                }
+            }
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
                 downY = event.y
                 downAt = android.os.SystemClock.uptimeMillis()
-                pressedSuggestion = suggestionBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
-                pressedKey = if (pressedSuggestion == null)
+                clipboardButtonPressed = clipboardButtonBounds?.contains(event.x, event.y) == true
+                pressedSuggestion = if (clipboardButtonPressed) null else suggestionBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                pressedKey = if (pressedSuggestion == null && !clipboardButtonPressed)
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
+                glidePath.clear()
+                glidePoints.clear()
+                glideRecognized = false
+                if (swipeConfig.glideTypingEnabled && !symbols) {
+                    pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
+                        ?.let { glidePath.add(it.value.lowercase()) }
+                }
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null
                 activeDirection = null
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
+                animateKeyPress(pressedKey, true)
                 pressedKey?.let(::startRepeat)
                 invalidate()
                 return true
@@ -673,7 +1007,34 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
+                if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    val glideStartThreshold = 18f * resources.displayMetrics.density
+                    val crossed = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                    if (travel >= glideStartThreshold && crossed != null &&
+                        crossed.kind == "normal" && crossed.value.length == 1 &&
+                        crossed.value[0].isLetter()) {
+                        val letter = crossed.value.lowercase()
+                        if (glidePath.lastOrNull() != letter) {
+                            glidePath.add(letter)
+                            glideRecognized = glidePath.size >= 2
+                            if (glideRecognized) {
+                                glidePoints.add(PointF(downX, downY))
+                                cancelRepeat()
+                                gestureRecognized = false
+                                activeDirectionalOutput = null
+                                showPressPopup(null)
+                            }
+                        }
+                    }
+                    if (glideRecognized) {
+                        glidePoints.add(PointF(event.x, event.y))
+                        invalidate()
+                    }
+                }
+                if (!glideRecognized && key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -701,11 +1062,48 @@ class KeyCraftKeyboardView(
                 val key = pressedKey
                 val suggestion = pressedSuggestion
                 pressedSuggestion = null
-                if (suggestion != null) {
-                    onSuggestionSelected(suggestion)
+                val openClipboard = clipboardButtonPressed &&
+                    (clipboardButtonBounds?.contains(event.x, event.y) == true)
+                clipboardButtonPressed = false
+                if (openClipboard) {
+                    dispatch(KeyboardAction.OpenClipboard)
+                    invalidate()
                     performClick()
                     return true
                 }
+                if (suggestion != null) {
+                    glidePath.clear()
+                    glidePoints.clear()
+                    glideRecognized = false
+                    onSuggestionSelected(suggestion)
+                    invalidate()
+                    performClick()
+                    return true
+                }
+                if (glideRecognized && glidePath.size >= 2) {
+                    val path = glidePath.joinToString("")
+                    cancelRepeat()
+                    pressedKey = null
+                    glidePath.clear()
+                    glidePoints.clear()
+                    glideRecognized = false
+                    gestureRecognized = false
+                    activeDirectionalOutput = null
+                    showPressPopup(null)
+                    playKeyFeedback()
+                    dispatch(KeyboardAction.GlideCandidates(
+                        SmartTypingEngine.decodeGlidePath(context, path)
+                    ))
+                    invalidate()
+                    performClick()
+                    return true
+                }
+                // A tap is never a glide. Clear its candidate path before
+                // processing the normal key/directional gesture.
+                glidePath.clear()
+                glidePoints.clear()
+                glideRecognized = false
+                animateKeyPress(key, false)
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0
@@ -788,6 +1186,10 @@ class KeyCraftKeyboardView(
                 cancelRepeat()
                 pressedKey = null
                 pressedSuggestion = null
+                clipboardButtonPressed = false
+                glidePath.clear()
+                glidePoints.clear()
+                glideRecognized = false
                 repeatCount = 0
                 gestureRecognized = false
                 activeDirection = null

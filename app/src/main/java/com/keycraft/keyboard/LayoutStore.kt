@@ -16,7 +16,10 @@ object LayoutStore {
     private const val SAVED = "saved_layouts"
     private const val ACTIVE = "active_layout_id"
 
-    private val presets = setOf("QWERTY", "Compact", "Split")
+    val presets = listOf(
+        "QWERTY", "AZERTY", "QWERTZ", "Dvorak", "Colemak", "Workman",
+        "PC Extended", "PC Full", "Compact", "Split"
+    ).toSet()
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

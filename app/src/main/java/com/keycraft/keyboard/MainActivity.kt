@@ -13,10 +13,13 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -75,9 +78,19 @@ private fun KeyCraftHome(
 ) {
 
     var showLayoutStudio by remember { mutableStateOf(false) }
+    var showAdvancedKeyEditor by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showSmartTyping by remember { mutableStateOf(false) }
+    var showClipboardManager by remember { mutableStateOf(false) }
+    var showBackupRestore by remember { mutableStateOf(false) }
+    var showGestureStudio by remember { mutableStateOf(false) }
+    var showProductivityStudio by remember { mutableStateOf(false) }
+
+    if (showProductivityStudio) {
+        TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
+        return
+    }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
@@ -93,9 +106,31 @@ private fun KeyCraftHome(
         SmartTypingSettingsScreen(onBack = { showSmartTyping = false })
         return
     }
+    if (showGestureStudio) {
+        KeyGestureStudioScreen(onBack = { showGestureStudio = false })
+        return
+    }
+
+    if (showBackupRestore) {
+        BackupRestoreScreen(onBack = { showBackupRestore = false })
+        return
+    }
+
+    if (showClipboardManager) {
+        ClipboardManagerScreen(onBack = { showClipboardManager = false })
+        return
+    }
+
+    if (showAdvancedKeyEditor) {
+        AdvancedKeyEditorScreen(onBack = { showAdvancedKeyEditor = false; showLayoutStudio = true })
+        return
+    }
 
     if (showLayoutStudio) {
-        AdvancedKeyEditorScreen(onBack = { showLayoutStudio = false })
+        LayoutStudioScreen(
+            onBack = { showLayoutStudio = false },
+            onAdvancedEdit = { showLayoutStudio = false; showAdvancedKeyEditor = true }
+        )
         return
     }
 
@@ -113,6 +148,7 @@ private fun KeyCraftHome(
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
 
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -238,7 +274,37 @@ private fun KeyCraftHome(
                 onClick = { showSmartTyping = true }
             )
 
-            Spacer(Modifier.weight(1f))
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.ContentCopy,
+                title = "Clipboard Manager",
+                subtitle = "Recent copied text, pinned items & cleanup",
+                onClick = { showClipboardManager = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Tune,
+                title = "Key Gesture Studio",
+                subtitle = "Customize eight swipe directions for every key",
+                onClick = { showGestureStudio = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Tune,
+                title = "Productivity Studio",
+                subtitle = "Text expansion, macros & programmable shortcuts",
+                onClick = { showProductivityStudio = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Tune,
+                title = "Backup & Restore",
+                subtitle = "Export or restore your KeyCraft setup",
+                onClick = { showBackupRestore = true }
+            )
 
             Text(
                 "KEYCRAFT  •  VERSION 0.1.0",

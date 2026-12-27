@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,6 +57,103 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             }
 
             SettingsHero()
+
+            SettingsSection("FLOATING KEYBOARD", "Move KeyCraft anywhere on the screen") {
+                var floating by remember { mutableStateOf(FloatingKeyboardStore.load(context)) }
+                fun saveFloating(next: FloatingKeyboardConfig) {
+                    floating = next
+                    FloatingKeyboardStore.save(context, next)
+                }
+                SettingSwitch(
+                    "Floating mode",
+                    "Show KeyCraft as a movable keyboard window instead of docked at the bottom",
+                    floating.enabled
+                ) { saveFloating(floating.copy(enabled = it)) }
+                SettingSlider(
+                    "Floating keyboard width", "${floating.widthPercent}%",
+                    floating.widthPercent.toFloat(), 60f, 100f,
+                    "Adjust the floating keyboard width"
+                ) { value -> saveFloating(floating.copy(widthPercent = value.toInt())) }
+                SettingSlider(
+                    "Floating keyboard height", "${floating.heightPercent}%",
+                    floating.heightPercent.toFloat(), 70f, 150f,
+                    "Resize the floating keyboard vertically"
+                ) { value -> saveFloating(floating.copy(heightPercent = value.toInt())) }
+                TextButton(onClick = {
+                    saveFloating(floating.copy(x = 12, y = 220))
+                }) { Text("Reset floating position") }
+            }
+
+            SettingsSection("PC FULL KEYBOARD", "Tune the physical keyboard layout and choose which sections are visible") {
+                var pc by remember { mutableStateOf(PcKeyboardStore.load(context)) }
+                fun savePc(next: PcKeyboardConfig) {
+                    pc = next
+                    PcKeyboardStore.save(context, next)
+                }
+                SettingSlider(
+                    "PC key size", "${pc.keySizePercent}%",
+                    pc.keySizePercent.toFloat(), 75f, 125f,
+                    "Adjust the size of PC Full keys"
+                ) { value -> savePc(pc.copy(keySizePercent = value.toInt())) }
+                SettingSwitch("Function row", "Show Escape and F1–F12", pc.showFunctionRow) {
+                    savePc(pc.copy(showFunctionRow = it))
+                }
+                SettingSwitch("Navigation cluster", "Show Insert, Delete, Home, End, Page keys, arrows and system keys", pc.showNavigationCluster) {
+                    savePc(pc.copy(showNavigationCluster = it))
+                }
+                SettingSwitch("Numeric keypad", "Show Num Lock and calculator-style number keys", pc.showNumpad) {
+                    savePc(pc.copy(showNumpad = it))
+                }
+                SettingSwitch("Compact key labels", "Use smaller labels to keep the full keyboard tidy", pc.compactLabels) {
+                    savePc(pc.copy(compactLabels = it))
+                }
+                TextButton(onClick = { savePc(PcKeyboardConfig()) }) { Text("Reset PC keyboard settings") }
+            }
+
+            SettingsSection("SPLIT KEYBOARD", "Separate the keys into left and right thumb zones") {
+                var split by remember { mutableStateOf(SplitKeyboardStore.load(context)) }
+                fun saveSplit(next: SplitKeyboardConfig) {
+                    split = next
+                    SplitKeyboardStore.save(context, next)
+                }
+                SettingSwitch(
+                    "Enable split keyboard",
+                    "Spread letter keys into two groups with a center gap",
+                    split.enabled
+                ) { enabled ->
+                    saveSplit(split.copy(enabled = enabled))
+                    if (enabled) {
+                        val floating = FloatingKeyboardStore.load(context)
+                        if (floating.enabled) FloatingKeyboardStore.save(context, floating.copy(enabled = false))
+                    }
+                }
+                SettingSlider(
+                    "Center gap", "${split.centerGapDp} dp",
+                    split.centerGapDp.toFloat(), 12f, 72f,
+                    "Adjust the space between the left and right key groups"
+                ) { value -> saveSplit(split.copy(centerGapDp = value.toInt())) }
+                TextButton(onClick = { saveSplit(SplitKeyboardConfig()) }) {
+                    Text("Reset split keyboard layout")
+                }
+                Text(
+                    "Split mode is designed for two-thumb typing on wider screens. It is separate from Floating mode; enabling split mode turns Floating mode off.",
+                    color = Color(0xFF7F8AA6), fontSize = 10.sp
+                )
+            }
+
+            SettingsSection("KEY ANIMATIONS", "Customize the visual response when a key is pressed") {
+                var animation by remember { mutableStateOf(KeyPressAnimationStore.load(context)) }
+                fun saveAnimation(next: KeyPressAnimationConfig) { animation=next; KeyPressAnimationStore.save(context,next) }
+                SettingSwitch("Key press animations", "Animate key presses without changing typing behavior", animation.enabled) { saveAnimation(animation.copy(enabled=it)) }
+                Text("Animation style",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    KeyPressAnimationStyle.values().forEach { style ->
+                        FilterChip(selected=animation.style==style,onClick={saveAnimation(animation.copy(style=style))},label={Text(style.name.lowercase().replaceFirstChar { it.uppercase() })})
+                    }
+                }
+                SettingSlider("Animation intensity", "${(animation.intensity*100).toInt()}%", animation.intensity, 0.1f, 1f, "Adjust how noticeable the press effect is") { saveAnimation(animation.copy(intensity=it)) }
+                SettingSlider("Animation duration", "${animation.durationMs} ms", animation.durationMs.toFloat(), 60f, 260f, "Choose a quick or softer press transition") { saveAnimation(animation.copy(durationMs=it.toLong())) }
+            }
 
             SettingsSection("KEY REPEAT", "Hold a key to keep typing") {
                 SettingSwitch("Hold-to-repeat", "Repeat letters, space and backspace while held",

@@ -8,6 +8,7 @@ import android.content.Context
  */
 data class SwipeTypingConfig(
     val enabled: Boolean = true,
+    val glideTypingEnabled: Boolean = false,
     val minimumDistanceDp: Float = 24f,
     val maximumGestureDurationMs: Long = 650L,
     val diagonalRatio: Float = 0.55f,
@@ -31,6 +32,7 @@ data class SwipeTypingConfig(
 object SwipeTypingSettings {
     private const val PREFS = "keycraft_swipe_typing"
     private const val ENABLED = "enabled"
+    private const val GLIDE = "glide_typing_enabled"
     private const val DISTANCE = "minimum_distance_dp"
     private const val DURATION = "maximum_duration_ms"
     private const val DIAGONAL = "diagonal_ratio"
@@ -54,6 +56,7 @@ object SwipeTypingSettings {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return SwipeTypingConfig(
             enabled = p.getBoolean(ENABLED, true),
+            glideTypingEnabled = p.getBoolean(GLIDE, false),
             minimumDistanceDp = p.getFloat(DISTANCE, 24f).coerceIn(8f, 100f),
             maximumGestureDurationMs = p.getLong(DURATION, 650L).coerceIn(150L, 2000L),
             diagonalRatio = p.getFloat(DIAGONAL, 0.55f).coerceIn(0.25f, 0.9f),
@@ -78,6 +81,7 @@ object SwipeTypingSettings {
     fun save(context: Context, config: SwipeTypingConfig) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(ENABLED, config.enabled)
+            .putBoolean(GLIDE, config.glideTypingEnabled)
             .putFloat(DISTANCE, config.minimumDistanceDp.coerceIn(8f, 100f))
             .putLong(DURATION, config.maximumGestureDurationMs.coerceIn(150L, 2000L))
             .putFloat(DIAGONAL, config.diagonalRatio.coerceIn(0.25f, 0.9f))

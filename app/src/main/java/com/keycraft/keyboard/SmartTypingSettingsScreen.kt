@@ -24,6 +24,7 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
     var config by remember { mutableStateOf(SmartTypingEngine.loadConfig(context)) }
     var newWord by remember { mutableStateOf("") }
     var words by remember { mutableStateOf(SmartTypingEngine.personalWords(context)) }
+    var swipeConfig by remember { mutableStateOf(SwipeTypingSettings.load(context)) }
 
     fun update(transform: (SmartTypingConfig) -> SmartTypingConfig) {
         config = transform(config)
@@ -70,6 +71,11 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
                     config.spellingCheckEnabled) { update { c -> c.copy(spellingCheckEnabled = it) } }
                 SmartTypingSwitch("Personalized learning", "Learn frequently used words and phrases on this device to improve future predictions",
                     config.personalizedLearningEnabled) { update { c -> c.copy(personalizedLearningEnabled = it) } }
+                SmartTypingSwitch("Glide typing", "Slide your finger across letters to type a whole word. This is separate from 8-direction key gestures.",
+                    swipeConfig.glideTypingEnabled) {
+                    swipeConfig = swipeConfig.copy(glideTypingEnabled = it)
+                    SwipeTypingSettings.save(context, swipeConfig)
+                }
             }
 
             Column(
