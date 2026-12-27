@@ -156,6 +156,11 @@ class KeyCraftImeService : InputMethodService() {
             KeyboardAction.Paste -> {
                 if (!finishCurrentWord()) connection.performContextMenuAction(android.R.id.paste)
             }
+            is KeyboardAction.ContextAction -> {
+                finishCurrentWord()
+                connection.performContextMenuAction(action.actionId)
+                updateSuggestions()
+            }
             is KeyboardAction.PhysicalKey -> {
                 if (finishCurrentWord()) return
                 val down = android.view.KeyEvent(

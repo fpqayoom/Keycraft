@@ -33,6 +33,7 @@ sealed class KeyboardAction {
     data object Paste : KeyboardAction()
     data object OpenClipboard : KeyboardAction()
     data class PhysicalKey(val keyCode: Int, val metaState: Int = 0) : KeyboardAction()
+    data class ContextAction(val actionId: Int) : KeyboardAction()
 }
 
 private data class Key(
