@@ -286,12 +286,24 @@ class KeyCraftImeService : InputMethodService() {
             connection.commitText(word, 1)
             connection.finishComposingText()
             composingWord = ""
+            composingStart = -1
+            composingEnd = -1
             clipboardPickerOpen = false
             updateSuggestions()
             return
         }
         if (word == "↶ Undo" && undoOriginal != null && undoCorrected != null) {
-            connection.deleteSurroundingText(undoCorrected!!.length + 1, 0)
+            val expected = "$undoCorrected "
+            val beforeCursor = runCatching {
+                connection.getTextBeforeCursor(expected.length, 0)?.toString()
+            }.getOrNull()
+            if (beforeCursor?.endsWith(expected) != true) {
+                undoOriginal = null
+                undoCorrected = null
+                updateSuggestions()
+                return
+            }
+            connection.deleteSurroundingText(expected.length, 0)
             connection.commitText("$undoOriginal ", 1)
             undoOriginal = null
             undoCorrected = null
