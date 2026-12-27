@@ -13,6 +13,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.material.icons.Icons
@@ -84,6 +86,11 @@ private fun KeyCraftHome(
     var showGestureStudio by remember { mutableStateOf(false) }
     var showProductivityStudio by remember { mutableStateOf(false) }
 
+    if (showProductivityStudio) {
+        TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
+        return
+    }
+
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
         return
@@ -132,6 +139,7 @@ private fun KeyCraftHome(
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
 
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -288,8 +296,6 @@ private fun KeyCraftHome(
                 subtitle = "Export or restore your KeyCraft setup",
                 onClick = { showBackupRestore = true }
             )
-
-            Spacer(Modifier.weight(1f))
 
             Text(
                 "KEYCRAFT  •  VERSION 0.1.0",
