@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 internal fun UniversalKeyAssignmentDialog(
     initialLabel: String,
     initialOutput: String,
+    initialDirectionalOutputs: Map<UnifiedSwipeDirection, KeyOutput> = emptyMap(),
     onDismiss: () -> Unit,
     onSave: (String, KeyOutput, Map<UnifiedSwipeDirection, KeyOutput>) -> Unit
 ) {
@@ -27,11 +28,15 @@ internal fun UniversalKeyAssignmentDialog(
         "pc:F4","pc:F5","pc:F6","pc:F7","pc:F8","pc:F9","pc:F10","pc:F11","pc:F12",
         "@copy","@cut","@paste","@select_all","@undo","@redo","@clipboard","@switch_language"
     )
-    var label by remember { mutableStateOf(initialLabel) }
+    var label by remember(initialLabel) { mutableStateOf(initialLabel) }
     var search by remember { mutableStateOf("") }
     var activePosition by remember { mutableStateOf<UnifiedSwipeDirection?>(null) }
-    var mainOutput by remember { mutableStateOf(initialOutput.ifBlank { initialLabel }) }
-    val directional = remember { mutableStateMapOf<UnifiedSwipeDirection, KeyOutput>() }
+    var mainOutput by remember(initialOutput, initialLabel) { mutableStateOf(initialOutput.ifBlank { initialLabel }) }
+    val directional = remember(initialLabel, initialOutput, initialDirectionalOutputs) {
+        mutableStateMapOf<UnifiedSwipeDirection, KeyOutput>().apply {
+            putAll(initialDirectionalOutputs)
+        }
+    }
     val currentText = if (activePosition == null) mainOutput else directional[activePosition]?.let(LegacyKeyOutputCodec::encode).orEmpty()
     val filtered = suggestions.filter { it.contains(search, true) }.take(12)
 

@@ -218,8 +218,40 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                                     color = if (selected) UniversalAccent else UniversalKey,
                                     onClick = { selectedKeyId = key.id; editingKey = key }
                                 ) {
-                                    Box(Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.Center) {
-                                        Text(key.label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Column(
+                                        Modifier.fillMaxSize().padding(4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(key.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                        Spacer(Modifier.height(3.dp))
+                                        val previewPositions = listOf(
+                                            UnifiedSwipeDirection.UP_LEFT, UnifiedSwipeDirection.UP, UnifiedSwipeDirection.UP_RIGHT,
+                                            UnifiedSwipeDirection.LEFT, null, UnifiedSwipeDirection.RIGHT,
+                                            UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN, UnifiedSwipeDirection.DOWN_RIGHT
+                                        )
+                                        previewPositions.chunked(3).forEach { previewRow ->
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                previewRow.forEach { direction ->
+                                                    val output = if (direction == null) key.output else key.directionalOutputs[direction]
+                                                    val caption = output?.let { LegacyKeyOutputCodec.encode(it) }?.let {
+                                                        when {
+                                                            it.startsWith("@") -> it.removePrefix("@").take(3)
+                                                            it.startsWith("pc:") -> it.removePrefix("pc:").take(3)
+                                                            else -> it.take(3)
+                                                        }
+                                                    } ?: "·"
+                                                    Text(
+                                                        caption,
+                                                        color = if (direction == null) Color.White else Color(0xFFB8C4E8),
+                                                        fontSize = 7.sp,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.weight(1f),
+                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -239,6 +271,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         UniversalKeyAssignmentDialog(
             initialLabel = key?.label.orEmpty(),
             initialOutput = key?.let { LegacyKeyOutputCodec.encode(it.output) }.orEmpty(),
+            initialDirectionalOutputs = key?.directionalOutputs.orEmpty(),
             onDismiss = { addKeyRow = null; editingKey = null },
             onSave = { label, output, directions ->
                 saveKey(key, targetRow, label, output, directions)
