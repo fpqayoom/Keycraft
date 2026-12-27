@@ -309,7 +309,7 @@ object SmartTypingEngine {
 
     fun recordWord(context: Context, word: String, previousWords: String = "") {
         val config = loadConfig(context)
-        if (!config.personalizedLearningEnabled) return
+        if (!config.personalizedLearningEnabled || !learningDataIsValid(context)) return
         val clean = word.trim().lowercase()
         if (clean.length < 2 || clean.length > 40 || clean.any { !it.isLetter() && it != '\'' && it != '-' }) return
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -371,6 +371,7 @@ object SmartTypingEngine {
     }
 
     fun addWord(context: Context, word: String) {
+        if (!personalWordsDataIsValid(context)) return
         val clean = word.trim()
         if (clean.length < 2 || clean.length > 40 || clean.any { !it.isLetter() && it != '\'' && it != '-' }) return
         val words = loadWords(context).toMutableSet()
@@ -380,6 +381,7 @@ object SmartTypingEngine {
     }
 
     fun removeWord(context: Context, word: String) {
+        if (!personalWordsDataIsValid(context)) return
         val words = loadWords(context).toMutableSet()
         words.removeAll { it.equals(word, true) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -392,6 +394,45 @@ object SmartTypingEngine {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(FREQUENCIES).remove(BIGRAMS).apply()
     }
+
+    private fun personalWordsDataIsValid(context: Context): Boolean = runCatching {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(WORDS, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        if (array.length() > 5000) return false
+        for (i in 0 until array.length()) {
+            val word = array.optString(i)
+            if (word.length !in 2..40 || word.any { !it.isLetter() && it != '\\'' && it != '-' }) return false
+        }
+        true
+    }.getOrDefault(false)
+
+    private fun learningDataIsValid(context: Context): Boolean = runCatching {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val frequencies = JSONObject(prefs.getString(FREQUENCIES, "{}") ?: "{}")
+        if (frequencies.length() > 2000) return false
+        val frequencyKeys = frequencies.keys()
+        while (frequencyKeys.hasNext()) {
+            val word = frequencyKeys.next()
+            if (word.length !in 2..40 || frequencies.optInt(word, -1) !in 0..500) return false
+        }
+
+        val bigrams = JSONObject(prefs.getString(BIGRAMS, "{}") ?: "{}")
+        if (bigrams.length() > 5000) return false
+        val keys = bigrams.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key.isBlank() || key.length > 90) return false
+            val list = bigrams.optJSONArray(key) ?: return false
+            if (list.length() > 12) return false
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: return false
+                val word = item.optString("word")
+                if (word.length !in 2..40 || item.optInt("count", -1) < 0) return false
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     private fun loadNextWords(context: Context, previousWords: String): List<String> {
         val key = previousWords.trim().lowercase().split(Regex("\\s+"))

@@ -62,22 +62,26 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun add(context: Context, text: String) {
+        if (!storedHistoryIsValid(context)) return
         val clean = text.trim().take(MAX_TEXT)
         if (clean.isBlank()) return
         val existing = items(context).filterNot { !it.isSnippet && it.text == clean }
         val now = System.currentTimeMillis()
-        save(context, (listOf(ClipboardEntry(now, clean, false, now)) + existing).take(MAX_ITEMS))
+        val id = nextId(existing, now)
+        save(context, (listOf(ClipboardEntry(id, clean, false, now)) + existing).take(MAX_ITEMS))
     }
 
     @Synchronized
     fun addSnippet(context: Context, label: String, text: String): Boolean {
+        if (!storedHistoryIsValid(context)) return false
         val cleanLabel = label.trim().take(MAX_LABEL)
         val cleanText = text.trim().take(MAX_TEXT)
         if (cleanLabel.isBlank() || cleanText.isBlank()) return false
         val now = System.currentTimeMillis()
         val current = items(context)
+        val id = nextId(current, now)
         val updated = listOf(
-            ClipboardEntry(now, cleanText, true, now, cleanLabel, true)
+            ClipboardEntry(id, cleanText, true, now, cleanLabel, true)
         ) + current.filterNot { it.isSnippet && it.label.equals(cleanLabel, true) }
         save(context, updated.take(MAX_ITEMS))
         return true
@@ -85,6 +89,7 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun togglePin(context: Context, id: Long) {
+        if (!storedHistoryIsValid(context)) return
         save(context, items(context).map {
             if (it.id == id) it.copy(pinned = !it.pinned) else it
         })
@@ -97,6 +102,7 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun clearUnpinned(context: Context) {
+        if (!storedHistoryIsValid(context)) return
         save(context, items(context).filter { it.pinned || it.isSnippet })
     }
 
@@ -104,6 +110,26 @@ object ClipboardHistoryStore {
     fun clearAll(context: Context) {
         save(context, emptyList())
     }
+
+    private fun nextId(entries: List<ClipboardEntry>, now: Long): Long {
+        var candidate = now
+        while (entries.any { it.id == candidate }) candidate++
+        return candidate
+    }
+
+    private fun storedHistoryIsValid(context: Context): Boolean = runCatching {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        if (array.length() > MAX_ITEMS) return false
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: return false
+            val text = item.optString("text")
+            val label = item.optString("label")
+            if (text.isBlank() || text.length > MAX_TEXT || label.length > MAX_LABEL) return false
+        }
+        true
+    }.getOrDefault(false)
 
     private fun save(context: Context, entries: List<ClipboardEntry>) {
         val array = JSONArray()
