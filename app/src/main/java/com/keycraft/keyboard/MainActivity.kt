@@ -78,6 +78,7 @@ private fun KeyCraftHome(
 ) {
 
     var showLayoutStudio by remember { mutableStateOf(false) }
+    var showAdvancedKeyEditor by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showSmartTyping by remember { mutableStateOf(false) }
@@ -120,8 +121,16 @@ private fun KeyCraftHome(
         return
     }
 
+    if (showAdvancedKeyEditor) {
+        AdvancedKeyEditorScreen(onBack = { showAdvancedKeyEditor = false; showLayoutStudio = true })
+        return
+    }
+
     if (showLayoutStudio) {
-        AdvancedKeyEditorScreen(onBack = { showLayoutStudio = false })
+        LayoutStudioScreen(
+            onBack = { showLayoutStudio = false },
+            onAdvancedEdit = { showLayoutStudio = false; showAdvancedKeyEditor = true }
+        )
         return
     }
 
