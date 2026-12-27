@@ -152,37 +152,42 @@ object TextExpansionStore {
 
     fun importJson(context: Context, raw: String): Int {
         return runCatching {
+            if (raw.length !in 2..512_000) return 0
             val root = JSONObject(raw)
             if (root.optString("format") != "KEYCRAFT_EXPANSIONS" ||
                 root.optInt("version") !in 1..2) return 0
             val source = root.optJSONArray("entries") ?: return 0
+            if (source.length() > MAX_ENTRIES) return 0
+
             val imported = mutableListOf<TextExpansion>()
+            val seenShortcuts = mutableSetOf<String>()
             for (index in 0 until source.length()) {
-                val item = source.optJSONObject(index) ?: continue
+                val item = source.optJSONObject(index) ?: return 0
                 val shortcut = item.optString("shortcut").trim().lowercase()
-                if (!isValidShortcut(shortcut)) continue
-                val action = ExpansionAction.from(item.optString("action"))
+                if (!isValidShortcut(shortcut) || !seenShortcuts.add(shortcut)) return 0
+                val actionName = item.optString("action", "TEXT")
+                val action = ExpansionAction.entries.firstOrNull { it.name == actionName } ?: return 0
                 val replacement = item.optString("replacement").take(MAX_OUTPUT)
-                if (action == ExpansionAction.TEXT && replacement.isBlank()) continue
-                imported.add(
-                    TextExpansion(
-                        id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
-                        shortcut = shortcut,
-                        replacement = replacement,
-                        action = action,
-                        enabled = item.optBoolean("enabled", true),
-                        category = item.optString("category", "General").take(24).ifBlank { "General" },
-                        favorite = item.optBoolean("favorite", false)
-                    )
-                )
+                if (action == ExpansionAction.TEXT && replacement.isBlank()) return 0
+                val category = item.optString("category", "General").trim().take(24).ifBlank { "General" }
+                imported.add(TextExpansion(
+                    id = UUID.randomUUID().toString(),
+                    shortcut = shortcut,
+                    replacement = replacement,
+                    action = action,
+                    enabled = item.optBoolean("enabled", true),
+                    category = category,
+                    favorite = item.optBoolean("favorite", false)
+                ))
             }
+
             val existing = entries(context)
-            val merged = (imported + existing)
-                .distinctBy { it.shortcut }
-                .take(MAX_ENTRIES)
-            persist(context, merged)
-            setEnabled(context, root.optBoolean("enabled", true))
-            imported.size
+            val existingShortcuts = existing.map { it.shortcut }.toSet()
+            val additions = imported.filterNot { it.shortcut in existingShortcuts }
+            val merged = (existing + additions).take(MAX_ENTRIES)
+            val count = merged.size - existing.size
+            if (count > 0) persist(context, merged)
+            count
         }.getOrDefault(0)
     }
 
