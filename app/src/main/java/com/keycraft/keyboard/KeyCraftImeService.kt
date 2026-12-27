@@ -10,6 +10,8 @@ import android.os.Looper
 class KeyCraftImeService : InputMethodService() {
     private var keyboardView: KeyCraftKeyboardView? = null
     private var composingWord = ""
+    private var composingStart = -1
+    private var composingEnd = -1
     private var previousWords = ""
     private var undoOriginal: String? = null
     private var undoCorrected: String? = null
@@ -83,6 +85,8 @@ class KeyCraftImeService : InputMethodService() {
         if (committed) {
             connection.finishComposingText()
             composingWord = ""
+            composingStart = -1
+            composingEnd = -1
             clipboardPickerOpen = false
             updateSuggestions()
         }
@@ -98,6 +102,8 @@ class KeyCraftImeService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         inputSessionActive = true
         composingWord = ""
+        composingStart = -1
+        composingEnd = -1
         previousWords = ""
         clipboardPickerOpen = false
     }
@@ -123,8 +129,14 @@ class KeyCraftImeService : InputMethodService() {
             KeyboardAction.Backspace -> {
                 if (composingWord.isNotEmpty()) {
                     composingWord = composingWord.dropLast(1)
-                    if (composingWord.isEmpty()) connection.finishComposingText()
-                    else connection.setComposingText(composingWord, 1)
+                    if (composingWord.isEmpty()) {
+                        connection.finishComposingText()
+                        composingStart = -1
+                        composingEnd = -1
+                    } else {
+                        connection.setComposingText(composingWord, 1)
+                        syncComposingRange(connection)
+                    }
                     updateSuggestions()
                 } else {
                     val selected = connection.getSelectedText(0)
@@ -133,13 +145,11 @@ class KeyCraftImeService : InputMethodService() {
                 }
             }
             KeyboardAction.Enter -> {
-                finishCurrentWord()
-                connection.commitText("\n", 1)
+                if (!finishCurrentWord()) connection.commitText("\n", 1)
             }
             KeyboardAction.SwitchLayout -> LayoutStore.activateNext(this)
             KeyboardAction.Tab -> {
-                finishCurrentWord()
-                connection.commitText("\t", 1)
+                if (!finishCurrentWord()) connection.commitText("\t", 1)
             }
             KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
             KeyboardAction.Copy -> {
@@ -157,11 +167,10 @@ class KeyCraftImeService : InputMethodService() {
                 updateSuggestions()
             }
             KeyboardAction.Paste -> {
-                finishCurrentWord()
-                connection.performContextMenuAction(android.R.id.paste)
+                if (!finishCurrentWord()) connection.performContextMenuAction(android.R.id.paste)
             }
             is KeyboardAction.PhysicalKey -> {
-                finishCurrentWord()
+                if (finishCurrentWord()) return
                 val down = android.view.KeyEvent(
                     android.os.SystemClock.uptimeMillis(),
                     android.os.SystemClock.uptimeMillis(),
@@ -191,11 +200,11 @@ class KeyCraftImeService : InputMethodService() {
                 char.isLetter() || (char == '\'' && composingWord.isNotEmpty()) || (char == ';' && composingWord.isEmpty()) -> {
                     composingWord += char
                     connection.setComposingText(composingWord, 1)
+                    syncComposingRange(connection)
                     updateSuggestions()
                 }
                 char.isDigit() -> {
-                    finishCurrentWord()
-                    connection.commitText(char.toString(), 1)
+                    if (!finishCurrentWord()) connection.commitText(char.toString(), 1)
                 }
                 else -> {
                     // The boundary triggers the macro. Do not then replace the
@@ -225,6 +234,8 @@ class KeyCraftImeService : InputMethodService() {
             if (expansion != null) {
                 connection.commitText("", 1)
                 composingWord = ""
+                composingStart = -1
+                composingEnd = -1
                 undoOriginal = null
                 undoCorrected = null
                 when (expansion.action) {
@@ -257,9 +268,13 @@ class KeyCraftImeService : InputMethodService() {
                     undoCorrected = null
                 }
                 composingWord = ""
+                composingStart = -1
+                composingEnd = -1
             }
         }
         connection.finishComposingText()
+        composingStart = -1
+        composingEnd = -1
         updateSuggestions()
         return selectedAll
     }
@@ -281,6 +296,8 @@ class KeyCraftImeService : InputMethodService() {
             undoOriginal = null
             undoCorrected = null
             composingWord = ""
+            composingStart = -1
+            composingEnd = -1
             updateSuggestions()
             return
         }
@@ -290,6 +307,8 @@ class KeyCraftImeService : InputMethodService() {
         connection.commitText("$word ", 1)
         connection.finishComposingText()
         composingWord = ""
+        composingStart = -1
+        composingEnd = -1
         if (isEmoji) {
             TypingInsights.recordEmoji(this)
             undoOriginal = null
@@ -317,6 +336,8 @@ class KeyCraftImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         composingWord = ""
+        composingStart = -1
+        composingEnd = -1
         previousWords = ""
         clipboardPickerOpen = false
         lastCommittedWord = ""
@@ -325,6 +346,22 @@ class KeyCraftImeService : InputMethodService() {
         keyboardView?.refreshKeyboard()
         applyFloatingWindow()
         updateSuggestions()
+    }
+
+    private fun syncComposingRange(connection: android.view.inputmethod.InputConnection) {
+        if (composingWord.isEmpty()) {
+            composingStart = -1
+            composingEnd = -1
+            return
+        }
+        val extracted = runCatching {
+            connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        }.getOrNull()
+        val cursor = extracted?.selectionEnd ?: -1
+        if (cursor >= composingWord.length) {
+            composingEnd = cursor
+            composingStart = cursor - composingWord.length
+        }
     }
 
     override fun onUpdateSelection(
@@ -341,10 +378,17 @@ class KeyCraftImeService : InputMethodService() {
         if (composingWord.isEmpty()) return
 
         val hasCandidateRange = candidatesStart >= 0 && candidatesEnd >= candidatesStart
-        val compositionStillActive = newSelStart == newSelEnd &&
-            (!hasCandidateRange || newSelEnd == candidatesEnd)
+        if (hasCandidateRange) {
+            composingStart = candidatesStart
+            composingEnd = candidatesEnd
+        }
+        val expectedEnd = composingEnd
+        val compositionStillActive = composingStart >= 0 && expectedEnd >= composingStart &&
+            newSelStart == newSelEnd && newSelEnd == expectedEnd
         if (!compositionStillActive) {
             composingWord = ""
+            composingStart = -1
+            composingEnd = -1
             undoOriginal = null
             undoCorrected = null
             currentInputConnection?.finishComposingText()
@@ -403,6 +447,8 @@ class KeyCraftImeService : InputMethodService() {
         finishCurrentWord()
         inputSessionActive = false
         composingWord = ""
+        composingStart = -1
+        composingEnd = -1
         previousWords = ""
         clipboardPickerOpen = false
         super.onFinishInput()
