@@ -208,6 +208,26 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
+        if (ctrlLatched || altLatched || metaLatched) {
+            val code = when (key.value) {
+                "space" -> android.view.KeyEvent.KEYCODE_SPACE
+                "backspace" -> android.view.KeyEvent.KEYCODE_DEL
+                "enter" -> android.view.KeyEvent.KEYCODE_ENTER
+                else -> if (key.value.length == 1) android.view.KeyEvent.keyCodeFromString(
+                    "KEYCODE_${key.value.uppercase()}"
+                ) else 0
+            }
+            if (code != 0) {
+                val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                    (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                    (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                    (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                playKeyFeedback()
+                dispatch(KeyboardAction.PhysicalKey(code, meta))
+                ctrlLatched = false; altLatched = false; metaLatched = false
+                return
+            }
+        }
         if (key.value.startsWith("pc:")) {
             val name = key.value.removePrefix("pc:")
             val code = physicalKeyCode(name)
@@ -412,7 +432,9 @@ class KeyCraftKeyboardView(
     }
 
     fun refreshKeyboard() {
+        activePreset = LayoutStore.getActive(context).preset
         refreshFeedbackConfig()
+        requestLayout()
         invalidate()
     }
 
@@ -429,6 +451,7 @@ class KeyCraftKeyboardView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        activePreset = LayoutStore.getActive(context).preset
         val desiredHeight = (resources.displayMetrics.density * when {
             activePreset == "PC Full" -> if (floatingMode) 510 else 470
             floatingMode -> 310
@@ -579,7 +602,7 @@ class KeyCraftKeyboardView(
                 )
 
                 val accent = key.value in listOf(
-                    "enter", "shift", "backspace", "symbols"
+                    "enter", "shift", "backspace", "symbols", "ctrl", "alt", "meta"
                 )
                 val keyRadius = theme.cornerRadiusDp * density
                 val animating = animationConfig.enabled && animationKey?.value == key.value && animationKey?.kind == key.kind
