@@ -15,7 +15,6 @@ class KeyCraftImeService : InputMethodService() {
     private var undoCorrected: String? = null
     private var clipboardPickerOpen = false
     private var clipboardManager: ClipboardManager? = null
-    private var pendingDirectClipboardText: String? = null
     // The keyboard Copy command must not turn its own copied selection into a paste.
     private var suppressedClipboardText: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -44,40 +43,30 @@ class KeyCraftImeService : InputMethodService() {
     }
 
     private fun captureClipboardText() {
-        if (isSensitiveEditor()) return
+        // Clipboard monitoring is scoped to an active, non-sensitive editor.
+        // Never collect general device clipboard changes while the IME is idle.
+        val connection = currentInputConnection ?: return
+        if (currentInputEditorInfo == null || isSensitiveEditor()) return
         val clip = clipboardManager?.primaryClip ?: return
         if (clip.itemCount <= 0) return
         val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
         if (text.isBlank()) return
-        ClipboardHistoryStore.add(this, text)
 
-        if (ClipboardHistoryStore.pasteMode(this) != ClipboardPasteMode.DIRECT_INPUT) return
-
-        // Direct Input is an insertion action, never a suggestion-bar item.
-        clipboardPickerOpen = false
+        // Suppress the keyboard's own Copy event before it reaches local history.
         if (suppressedClipboardText == text) {
             suppressedClipboardText = null
-            pendingDirectClipboardText = null
             updateSuggestions()
             return
         }
 
-        pendingDirectClipboardText = text
-        tryPendingDirectPaste()
-        updateSuggestions()
-    }
+        ClipboardHistoryStore.add(this, text)
+        if (ClipboardHistoryStore.pasteMode(this) != ClipboardPasteMode.DIRECT_INPUT) return
 
-    private fun tryPendingDirectPaste() {
-        val text = pendingDirectClipboardText ?: return
-        if (ClipboardHistoryStore.pasteMode(this) != ClipboardPasteMode.DIRECT_INPUT ||
-            isSensitiveEditor()) {
-            pendingDirectClipboardText = null
-            return
-        }
-        val connection = currentInputConnection
-        if (connection == null) return
-        pendingDirectClipboardText = null
+        // Never queue a paste for a future editor: it belongs only to this
+        // currently focused, non-sensitive input connection.
+        clipboardPickerOpen = false
         commitClipboardTextIfNeeded(connection, text)
+        updateSuggestions()
     }
 
     private fun commitClipboardTextIfNeeded(
@@ -85,9 +74,6 @@ class KeyCraftImeService : InputMethodService() {
         text: String
     ) {
         if (text.isBlank()) return
-        // If the source selection is still active, this was a copy from this field.
-        // Do not paste it back over itself. Do not compare text before the cursor:
-        // that incorrectly blocks valid pastes when the same text already precedes it.
         val selected = runCatching { connection.getSelectedText(0)?.toString() }.getOrNull()
         if (selected == text) return
 
@@ -98,8 +84,6 @@ class KeyCraftImeService : InputMethodService() {
             composingWord = ""
             clipboardPickerOpen = false
             updateSuggestions()
-        } else {
-            pendingDirectClipboardText = text
         }
     }
 
@@ -120,6 +104,7 @@ class KeyCraftImeService : InputMethodService() {
         when (action) {
             is KeyboardAction.Commit -> handleTypedText(action.text)
             KeyboardAction.OpenClipboard -> {
+                if (isSensitiveEditor()) return
                 clipboardPickerOpen = true
                 keyboardView?.setSuggestions(ClipboardHistoryStore.items(this).take(3).map { it.text })
             }
@@ -204,7 +189,12 @@ class KeyCraftImeService : InputMethodService() {
                     connection.commitText(char.toString(), 1)
                 }
                 else -> {
-                    finishCurrentWord()
+                    // The boundary triggers the macro. Do not then replace the
+                    // newly selected document with that same space/newline.
+                    if (finishCurrentWord()) {
+                        updateSuggestions()
+                        return@forEach
+                    }
                     connection.commitText(char.toString(), 1)
                     if (char.isWhitespace()) previousWords = (previousWords + " " + lastCommittedWord)
                         .trim().split(Regex("\\s+")).takeLast(2).joinToString(" ")
@@ -216,11 +206,13 @@ class KeyCraftImeService : InputMethodService() {
 
     private var lastCommittedWord = ""
 
-    private fun finishCurrentWord() {
-        val connection = currentInputConnection ?: return
+    private fun finishCurrentWord(): Boolean {
+        val connection = currentInputConnection ?: return false
+        var selectedAll = false
         if (composingWord.isNotEmpty()) {
             val original = composingWord
-            val expansion = TextExpansionStore.find(this, original)
+            val sensitive = isSensitiveEditor()
+            val expansion = if (sensitive) null else TextExpansionStore.find(this, original)
             if (expansion != null) {
                 connection.commitText("", 1)
                 composingWord = ""
@@ -232,18 +224,23 @@ class KeyCraftImeService : InputMethodService() {
                         connection.commitText(expandedText, 1)
                         lastCommittedWord = expandedText
                     }
-                    ExpansionAction.SELECT_ALL -> connection.performContextMenuAction(android.R.id.selectAll)
+                    ExpansionAction.SELECT_ALL -> {
+                        connection.performContextMenuAction(android.R.id.selectAll)
+                        selectedAll = true
+                    }
                     ExpansionAction.COPY -> connection.performContextMenuAction(android.R.id.copy)
                     ExpansionAction.PASTE -> connection.performContextMenuAction(android.R.id.paste)
-                    ExpansionAction.TAB -> connection.commitText("\t", 1)
+                    ExpansionAction.TAB -> connection.commitText("\\t", 1)
                 }
             } else {
-                lastCommittedWord = if (original.startsWith(";")) original
+                lastCommittedWord = if (sensitive || original.startsWith(";")) original
                     else SmartTypingEngine.autocorrect(this, original)
                 connection.commitText(lastCommittedWord, 1)
-                SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
-                TypingInsights.recordWord(this, lastCommittedWord != original)
-                if (lastCommittedWord != original) {
+                if (!sensitive) {
+                    SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
+                    TypingInsights.recordWord(this, lastCommittedWord != original)
+                }
+                if (!sensitive && lastCommittedWord != original) {
                     undoOriginal = original
                     undoCorrected = lastCommittedWord
                 } else {
@@ -255,9 +252,11 @@ class KeyCraftImeService : InputMethodService() {
         }
         connection.finishComposingText()
         updateSuggestions()
+        return selectedAll
     }
 
     private fun applySuggestion(word: String) {
+        if (isSensitiveEditor()) return
         val connection = currentInputConnection ?: return
         if (clipboardPickerOpen) {
             connection.commitText(word, 1)
@@ -298,7 +297,8 @@ class KeyCraftImeService : InputMethodService() {
     }
 
     private fun updateSuggestions() {
-        val items = if (composingWord.startsWith(";")) mutableListOf() else SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
+        val items = if (isSensitiveEditor() || composingWord.startsWith(";")) mutableListOf()
+            else SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
         if (composingWord.isEmpty() && undoOriginal != null && undoCorrected != null) {
             items.add(0, "↶ Undo")
         }
@@ -316,13 +316,32 @@ class KeyCraftImeService : InputMethodService() {
         keyboardView?.refreshKeyboard()
         applyFloatingWindow()
         updateSuggestions()
-        if (ClipboardHistoryStore.pasteMode(this) == ClipboardPasteMode.DIRECT_INPUT) {
-            // Clipboard events can arrive while the IME is between input views.
-            // Retry once the editor connection is ready.
-            mainHandler.post { tryPendingDirectPaste() }
-        }
     }
 
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
+        )
+        if (composingWord.isEmpty()) return
+
+        val compositionStillActive = candidatesStart >= 0 &&
+            candidatesEnd >= candidatesStart &&
+            newSelStart == newSelEnd &&
+            newSelEnd == candidatesEnd
+        if (!compositionStillActive) {
+            composingWord = ""
+            undoOriginal = null
+            undoCorrected = null
+            updateSuggestions()
+        }
+    }
 
     private fun applyFloatingWindow() {
         val config = FloatingKeyboardStore.load(this)
@@ -373,6 +392,9 @@ class KeyCraftImeService : InputMethodService() {
 
     override fun onFinishInput() {
         finishCurrentWord()
+        composingWord = ""
+        previousWords = ""
+        clipboardPickerOpen = false
         super.onFinishInput()
-    }
+    }}
 }
