@@ -409,6 +409,24 @@ class KeyCraftKeyboardView(
             fun key(label: String, value: String = label, weight: Float = 1f, kind: String = "normal") =
                 Key(label, value, weight, kind)
             val pc = PcKeyboardStore.load(context)
+            if (pc.activeMode == "FULL") {
+                val custom = PcCustomLayoutStore.active(context)
+                if (custom != null) {
+                    val modeKeys = listOf(
+                        key("FULL", "pcmode:FULL", kind = "special"),
+                        key("NUM", "pcmode:NUMERIC", kind = "special"),
+                        key("NAV", "pcmode:NAVIGATION", kind = "special"),
+                        key("FN", "pcmode:FUNCTION", kind = "special")
+                    )
+                    return listOf(modeKeys) + custom.rows.map { row ->
+                        row.map { item ->
+                            val special = item.output in setOf("ctrl", "alt", "meta", "shift", "space", "enter", "backspace", "symbols") ||
+                                item.output.startsWith("pc:")
+                            Key(item.label, item.output, item.weight, if (special) "special" else "normal")
+                        }
+                    }
+                }
+            }
             val rows = mutableListOf<List<Key>>()
             rows += listOf(
                 key("FULL", "pcmode:FULL", kind = "special"),
