@@ -48,6 +48,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
     val keyBounds = remember { mutableStateMapOf<String, Rect>() }
     val rowBounds = remember { mutableStateMapOf<Int, Rect>() }
     var dragDelta by remember { mutableStateOf(Offset.Zero) }
+    var draggingKeyId by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
@@ -324,16 +325,6 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun Surface(
-    modifier: Modifier,
-    color: Color,
-    content: @Composable () -> Unit
-) {
-    androidx.compose.material3.Surface(modifier = modifier, color = color, content = content)
-}
-
-private var draggingKeyId by mutableStateOf<String?>(null)
 
 private object UniversalBuiltInLayouts {
     fun create(name: String): UnifiedKeyboardLayout {
