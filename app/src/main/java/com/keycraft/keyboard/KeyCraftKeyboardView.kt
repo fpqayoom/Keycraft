@@ -105,6 +105,7 @@ class KeyCraftKeyboardView(
     private val glidePoints = mutableListOf<PointF>()
     private var glideRecognized = false
     private var animationConfig = KeyPressAnimationStore.load(context)
+    private var themeConfig = KeyboardThemeStore.load(context)
     private var animationKey: Key? = null
     private var pressProgress = 0f
     private var pressAnimator: ValueAnimator? = null
@@ -139,6 +140,8 @@ class KeyCraftKeyboardView(
 
     private fun refreshFeedbackConfig() {
         swipeConfig = SwipeTypingSettings.load(context)
+        animationConfig = KeyPressAnimationStore.load(context)
+        themeConfig = KeyboardThemeStore.load(context)
         toneGenerator?.release()
         toneGenerator = if (swipeConfig.keySoundEnabled && swipeConfig.keySoundVolume > 0) {
             runCatching {
@@ -546,9 +549,7 @@ class KeyCraftKeyboardView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        swipeConfig = SwipeTypingSettings.load(context)
-        animationConfig = KeyPressAnimationStore.load(context)
-        val theme = KeyboardThemeStore.load(context)
+        val theme = themeConfig
         bg.color = theme.backgroundColor
         keyPaint.color = theme.keyColor
         accentPaint.color = theme.accentColor
