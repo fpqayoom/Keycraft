@@ -213,9 +213,7 @@ class KeyCraftKeyboardView(
                 "space" -> android.view.KeyEvent.KEYCODE_SPACE
                 "backspace" -> android.view.KeyEvent.KEYCODE_DEL
                 "enter" -> android.view.KeyEvent.KEYCODE_ENTER
-                else -> if (key.value.length == 1) android.view.KeyEvent.keyCodeFromString(
-                    "KEYCODE_${key.value.uppercase()}"
-                ) else 0
+                else -> if (key.value.length == 1) physicalCharacterKeyCode(key.value) else 0
             }
             if (code != 0) {
                 val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
@@ -259,6 +257,17 @@ class KeyCraftKeyboardView(
             shifted = false
             invalidate()
         }
+    }
+
+    private fun physicalCharacterKeyCode(value: String): Int {
+        val upper = value.uppercase()
+        val named = when (upper) {
+            ";" -> "SEMICOLON"; "'" -> "APOSTROPHE"; "," -> "COMMA"; "." -> "PERIOD"
+            "/" -> "SLASH"; "[" -> "LEFT_BRACKET"; "]" -> "RIGHT_BRACKET"
+            "\\" -> "BACKSLASH"; "`" -> "GRAVE"; "-" -> "MINUS"; "=" -> "EQUALS"
+            else -> upper
+        }
+        return android.view.KeyEvent.keyCodeFromString("KEYCODE_$named")
     }
 
     private fun physicalKeyCode(name: String): Int = when (name) {
@@ -381,10 +390,13 @@ class KeyCraftKeyboardView(
         if (layout.preset == "PC Full") {
             fun key(label: String, value: String = label, weight: Float = 1f, kind: String = "normal") =
                 Key(label, value, weight, kind)
-            return listOf(
+            val pc = PcKeyboardStore.load(context)
+            val rows = mutableListOf<List<Key>>()
+            if (pc.showFunctionRow) rows += listOf(
                 listOf(key("Esc", "pc:ESC"), key("F1", "pc:F1"), key("F2", "pc:F2"), key("F3", "pc:F3"), key("F4", "pc:F4"),
                     key("F5", "pc:F5"), key("F6", "pc:F6"), key("F7", "pc:F7"), key("F8", "pc:F8"),
-                    key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"), key("F12", "pc:F12")),
+                    key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"), key("F12", "pc:F12"))
+            )
                 listOf(key("`", "`"), key("1"), key("2"), key("3"), key("4"), key("5"), key("6"), key("7"), key("8"), key("9"), key("0"), key("-", "-"), key("=", "="), key("⌫", "backspace", 1.8f, "special")),
                 listOf(key("Tab", "pc:TAB", 1.5f, "special"), key("Q"), key("W"), key("E"), key("R"), key("T"), key("Y"), key("U"), key("I"), key("O"), key("P"), key("[", "["), key("]", "]"), key("\\", "\\", 1.5f)),
                 listOf(key("Caps", "pc:CAPS", 1.7f, "special"), key("A"), key("S"), key("D"), key("F"), key("G"), key("H"), key("J"), key("K"), key("L"), key(";", ";"), key("'", "'"), key("Enter", "enter", 1.8f, "special")),
@@ -392,8 +404,16 @@ class KeyCraftKeyboardView(
                 listOf(key("Ctrl", "ctrl", 1.4f, "special"), key("Win", "meta", 1.2f, "special"), key("Alt", "alt", 1.2f, "special"), key("Space", "space", 5f, "special"), key("AltGr", "pc:ALT_RIGHT", 1.2f, "special"), key("Menu", "pc:MENU", 1.2f, "special"), key("Ctrl", "ctrl", 1.4f, "special")),
                 listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"), key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT")),
                 listOf(key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"), key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB")),
+            )
+            if (pc.showNavigationCluster) rows += listOf(
+                listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"), key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT")),
+                listOf(key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"))
+            )
+            if (pc.showNumpad) rows += listOf(
+                listOf(key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB")),
                 listOf(key("7", "pc:NUM7"), key("8", "pc:NUM8"), key("9", "pc:NUM9"), key("+", "pc:NUM_ADD"), key("4", "pc:NUM4"), key("5", "pc:NUM5"), key("6", "pc:NUM6"), key("1", "pc:NUM1"), key("2", "pc:NUM2"), key("3", "pc:NUM3"), key("0", "pc:NUM0", 2f), key(".", "pc:NUM_DOT"))
             )
+            return rows
         }
         val rows = AdvancedKeyStore.get(context, layout).rows.map { row ->
             row.map { editable ->
@@ -453,7 +473,10 @@ class KeyCraftKeyboardView(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         activePreset = LayoutStore.getActive(context).preset
         val desiredHeight = (resources.displayMetrics.density * when {
-            activePreset == "PC Full" -> if (floatingMode) 540 else 520
+            activePreset == "PC Full" -> {
+                val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
+                if (landscape) 390 else if (floatingMode) 540 else 520
+            }
             floatingMode -> 310
             else -> 270
         }).toInt()
@@ -579,8 +602,10 @@ class KeyCraftKeyboardView(
         val isPcFull = activePreset == "PC Full"
         // PC Full uses the entire keyboard surface for its physical-key rows.
         // Other layouts keep their normal bottom action row.
+        val pcConfig = if (isPcFull) PcKeyboardStore.load(context) else PcKeyboardConfig()
         val rowHeight = (height - top - 10f * density) /
-            (activeRows.size + if (isPcFull) 0.2f else 1.25f)
+            (activeRows.size + if (isPcFull) 0.2f else 1.25f) *
+            (if (isPcFull) pcConfig.keySizePercent / 100f else 1f)
         val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
@@ -605,9 +630,10 @@ class KeyCraftKeyboardView(
                     rowTop + (rowHeight + keyHeight) / 2f
                 )
 
-                val accent = key.value in listOf(
-                    "enter", "shift", "backspace", "symbols", "ctrl", "alt", "meta"
-                )
+                val accent = key.value in listOf("enter", "shift", "backspace", "symbols") ||
+                    (key.value == "ctrl" && ctrlLatched) ||
+                    (key.value == "alt" && altLatched) ||
+                    (key.value == "meta" && metaLatched)
                 val keyRadius = theme.cornerRadiusDp * density
                 val animating = animationConfig.enabled && animationKey?.value == key.value && animationKey?.kind == key.kind
                 val progress = if (animating) pressProgress else 0f
@@ -705,8 +731,8 @@ class KeyCraftKeyboardView(
                 } else {
                     val paint = if (label.length > 2) smallPaint else textPaint
                     paint.textSize = if (isPcFull) {
-                        if (label.length > 3) minOf(11f * density, rowHeight * 0.34f)
-                        else minOf(16f * density, rowHeight * 0.48f)
+                        if (label.length > 3 || pcConfig.compactLabels) minOf(11f * density, rowHeight * 0.34f)
+                        else minOf(15f * density, rowHeight * 0.44f)
                     } else when {
                         label.length > 3 -> 25f * density
                         label.length > 1 -> 31f * density
