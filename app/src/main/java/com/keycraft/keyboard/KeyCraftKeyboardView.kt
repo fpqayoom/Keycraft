@@ -223,6 +223,8 @@ class KeyCraftKeyboardView(
                 playKeyFeedback()
                 dispatch(KeyboardAction.PhysicalKey(code, meta))
                 ctrlLatched = false; altLatched = false; metaLatched = false
+                shifted = false
+                invalidate()
                 return
             }
         }
@@ -239,6 +241,8 @@ class KeyCraftKeyboardView(
                 if (ctrlLatched || altLatched || metaLatched) {
                     ctrlLatched = false; altLatched = false; metaLatched = false
                 }
+                if (shifted) shifted = false
+                invalidate()
             }
             return
         }
