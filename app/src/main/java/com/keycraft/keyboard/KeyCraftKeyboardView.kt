@@ -459,8 +459,7 @@ class KeyCraftKeyboardView(
                 ) + listOf(Key("⌫", "backspace", 1.25f, "special"))
         )
 
-        val rowSlots = activeRows.size + 1
-        val rowHeight = (height - top - 12f * density) / (rowSlots + 1.25f)
+        val rowHeight = (height - top - 12f * density) / (activeRows.size + 1.25f)
         val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
