@@ -30,6 +30,9 @@ import java.io.InputStreamReader
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.StringReader
+import org.xmlpull.v1.XmlPullParser
 
 private const val BACKUP_MAGIC = "KEYCRAFT_BACKUP"
 private const val BACKUP_VERSION = 1
@@ -84,71 +87,156 @@ object KeyCraftBackup {
 
     fun restore(context: Context, uri: Uri): Int {
         val entries = linkedMapOf<String, ByteArray>()
-        var total = 0
+        var totalBytes = 0
+        var entryCount = 0
+
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    if (entry.isDirectory) continue
+                    if (entry.isDirectory) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    entryCount++
+                    require(entryCount <= 128) { "Backup contains too many files." }
                     require(entry.name == "manifest.json" ||
                         (entry.name.startsWith("preferences/") &&
                             entry.name.substringAfterLast('/').matches(Regex("keycraft_[A-Za-z0-9_]+\\.xml"))) ||
                         entry.name.matches(Regex("backgrounds/theme-background-[0-9]+\\.bin"))) {
                         "Backup contains an unsupported file."
                     }
-                    val bytes = zip.readBytes()
-                    total += bytes.size
-                    require(total <= MAX_BACKUP_BYTES) { "Backup is too large." }
-                    entries[entry.name] = bytes
+                    require(!entries.containsKey(entry.name)) { "Backup contains duplicate file entries." }
+
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = zip.read(buffer)
+                        if (read < 0) break
+                        totalBytes += read
+                        require(totalBytes <= MAX_BACKUP_BYTES) { "Backup is too large." }
+                        output.write(buffer, 0, read)
+                    }
+                    entries[entry.name] = output.toByteArray()
                     zip.closeEntry()
                 }
             }
         } ?: error("Could not open the selected backup.")
+
         val manifestBytes = entries["manifest.json"] ?: error("Backup manifest is missing.")
+        require(manifestBytes.size <= 256 * 1024) { "Backup manifest is too large." }
         val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
         require(manifest.optString("app") == BACKUP_MAGIC) { "This is not a KeyCraft backup." }
         require(manifest.optInt("version") == BACKUP_VERSION) { "This backup version is not supported." }
+
         val names = manifest.optJSONArray("files") ?: error("Backup file list is missing.")
-        val restoredBackgroundUris = mutableMapOf<String, String>()
-        val assets = manifest.optJSONArray("backgroundAssets") ?: JSONArray()
-        val themeDir = java.io.File(context.filesDir, "theme_backgrounds")
-        if (assets.length() > 0 && !themeDir.exists()) require(themeDir.mkdirs()) { "Could not prepare theme image storage." }
-        for (i in 0 until assets.length()) {
-            val asset = assets.getJSONObject(i)
-            val oldUri = asset.getString("uri")
-            val entryName = asset.getString("entry")
-            require(entryName.matches(Regex("backgrounds/theme-background-[0-9]+\\.bin"))) { "Backup image name is invalid." }
-            val imageBytes = entries[entryName] ?: error("Backup is missing its theme background image.")
-            require(imageBytes.size <= 6 * 1024 * 1024) { "Theme background image is too large." }
-            val targetImage = java.io.File(themeDir, "restored-background-$i.bin")
-            targetImage.writeBytes(imageBytes)
-            restoredBackgroundUris[oldUri] = Uri.fromFile(targetImage).toString()
-        }
-        val prefsDir = java.io.File(context.applicationInfo.dataDir, "shared_prefs")
-        if (!prefsDir.exists()) require(prefsDir.mkdirs()) { "Could not prepare settings storage." }
-        var restored = 0
+        require(names.length() in 1..100) { "Backup file list is invalid." }
+        val uniqueNames = linkedSetOf<String>()
         for (i in 0 until names.length()) {
             val name = names.optString(i)
             require(name.matches(Regex("keycraft_[A-Za-z0-9_]+\\.xml")) &&
-                !name.contains("clipboard", ignoreCase = true)) { "Backup file name is invalid." }
-            var bytes = entries["preferences/$name"] ?: error("Backup is missing $name.")
+                !name.contains("clipboard", ignoreCase = true) &&
+                uniqueNames.add(name)) { "Backup file name is invalid or duplicated." }
+            val bytes = entries["preferences/$name"] ?: error("Backup is missing $name.")
+            validatePreferencesXml(bytes, name)
+        }
+
+        val assets = manifest.optJSONArray("backgroundAssets") ?: JSONArray()
+        require(assets.length() <= 10) { "Backup contains too many theme images." }
+        val restoredBackgroundUris = mutableMapOf<String, String>()
+        val themeDir = java.io.File(context.filesDir, "theme_backgrounds")
+        val pendingFiles = mutableListOf<Pair<java.io.File, ByteArray>>()
+        val referencedAssetEntries = mutableSetOf<String>()
+
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: error("Theme image metadata is invalid.")
+            val oldUri = asset.optString("uri")
+            val entryName = asset.optString("entry")
+            require(oldUri.isNotBlank() && oldUri.length <= 2048 &&
+                entryName.matches(Regex("backgrounds/theme-background-[0-9]+\\.bin")) &&
+                referencedAssetEntries.add(entryName)) { "Backup image metadata is invalid." }
+            val imageBytes = entries[entryName] ?: error("Backup is missing its theme background image.")
+            require(imageBytes.isNotEmpty() && imageBytes.size <= 6 * 1024 * 1024) {
+                "Theme background image is empty or too large."
+            }
+            val target = java.io.File(themeDir, "restored-background-$i.bin")
+            restoredBackgroundUris[oldUri] = Uri.fromFile(target).toString()
+            pendingFiles += target to imageBytes
+        }
+
+        val prefsDir = java.io.File(context.applicationInfo.dataDir, "shared_prefs")
+        for (name in uniqueNames) {
+            var bytes = entries["preferences/$name"]!!
             if (name == "keycraft_keyboard_theme.xml" && restoredBackgroundUris.isNotEmpty()) {
                 var xml = String(bytes, Charsets.UTF_8)
                 for ((oldUri, newUri) in restoredBackgroundUris) {
                     val oldEscaped = oldUri.replace("&", "&amp;")
                     val newEscaped = newUri.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                    xml = xml.replace("<string name=\"background_image\">$oldEscaped</string>",
-                        "<string name=\"background_image\">$newEscaped</string>")
+                    xml = xml.replace(
+                        "<string name=\\"background_image\\">$oldEscaped</string>",
+                        "<string name=\\"background_image\\">$newEscaped</string>"
+                    )
                 }
                 bytes = xml.toByteArray(Charsets.UTF_8)
+                validatePreferencesXml(bytes, name)
             }
-            val target = java.io.File(prefsDir, name)
-            val temp = java.io.File(prefsDir, "$name.restore")
-            temp.writeBytes(bytes)
-            require(temp.renameTo(target)) { "Could not restore $name." }
-            restored++
+            pendingFiles += java.io.File(prefsDir, name) to bytes
         }
-        return restored
+
+        // Prepare every temporary file before replacing any live preference.
+        val staged = mutableListOf<Triple<java.io.File, java.io.File, java.io.File>>()
+        try {
+            for ((target, bytes) in pendingFiles) {
+                val parent = target.parentFile ?: error("Restore target is invalid.")
+                if (!parent.exists()) require(parent.mkdirs()) { "Could not prepare restore storage." }
+                val temp = java.io.File(parent, target.name + ".restore-new")
+                val backup = java.io.File(parent, target.name + ".restore-old")
+                require(!temp.exists() && !backup.exists()) { "A previous restore needs cleanup. Reopen KeyCraft and try again." }
+                temp.writeBytes(bytes)
+                staged += Triple(target, temp, backup)
+            }
+
+            val applied = mutableListOf<Triple<java.io.File, java.io.File, java.io.File>>()
+            try {
+                for ((target, temp, backup) in staged) {
+                    if (target.exists()) require(target.renameTo(backup)) { "Could not protect existing ${target.name}." }
+                    if (!temp.renameTo(target)) {
+                        if (backup.exists()) backup.renameTo(target)
+                        error("Could not install ${target.name}.")
+                    }
+                    applied += Triple(target, temp, backup)
+                }
+            } catch (failure: Exception) {
+                for ((target, _, backup) in applied.asReversed()) {
+                    target.delete()
+                    if (backup.exists()) backup.renameTo(target)
+                }
+                throw failure
+            }
+            staged.forEach { (_, temp, backup) ->
+                temp.delete()
+                backup.delete()
+            }
+        } catch (failure: Exception) {
+            staged.forEach { (_, temp, _) -> temp.delete() }
+            throw failure
+        }
+        return uniqueNames.size
+    }
+
+    private fun validatePreferencesXml(bytes: ByteArray, fileName: String) {
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BACKUP_BYTES) { "$fileName is empty or too large." }
+        val parser = android.util.Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        parser.setInput(StringReader(String(bytes, Charsets.UTF_8)))
+        var rootSeen = false
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.START_TAG && !rootSeen) {
+                require(parser.name == "map") { "$fileName is not a KeyCraft preferences file." }
+                rootSeen = true
+            }
+        }
+        require(rootSeen) { "$fileName contains invalid preferences XML." }
     }
 }
 
