@@ -13,7 +13,7 @@ object UnifiedKeyboardLayoutAdapter {
         val rows = layout.rows.mapIndexed { rowIndex, row ->
             row.mapIndexed { keyIndex, key ->
                 val directions = key.directionalOutputs.mapNotNull { (wireName, rawOutput) ->
-                    val direction = SwipeDirection.fromWireName(wireName) ?: return@mapNotNull null
+                    val direction = UnifiedSwipeDirection.fromWireName(wireName) ?: return@mapNotNull null
                     direction to LegacyKeyOutputCodec.decode(rawOutput)
                 }.toMap()
                 UnifiedKey(
@@ -87,7 +87,7 @@ object UnifiedKeyboardLayoutAdapter {
                     widthWeight = key.widthWeight.coerceIn(0.25f, 6f),
                     heightWeight = key.heightWeight.coerceIn(0.5f, 3f),
                     directionalOutputs = key.directionalOutputs.mapNotNull { (wireName, raw) ->
-                        val direction = SwipeDirection.fromWireName(wireName) ?: return@mapNotNull null
+                        val direction = UnifiedSwipeDirection.fromWireName(wireName) ?: return@mapNotNull null
                         direction to LegacyKeyOutputCodec.decode(raw)
                     }.toMap(),
                     directionalEnabled = key.directionalEnabled,

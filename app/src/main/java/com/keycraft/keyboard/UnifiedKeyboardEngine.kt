@@ -27,15 +27,15 @@ data class KeyActivation(
     val keyId: String,
     val output: KeyOutput,
     val source: KeyActivationSource,
-    val direction: SwipeDirection? = null
+    val direction: UnifiedSwipeDirection? = null
 )
 
-object SwipeDirectionResolver {
+object UnifiedSwipeDirectionResolver {
     fun resolve(
         deltaX: Float,
         deltaY: Float,
         config: KeyGestureConfig = KeyGestureConfig()
-    ): SwipeDirection? {
+    ): UnifiedSwipeDirection? {
         val safe = config.normalized()
         val absX = kotlin.math.abs(deltaX)
         val absY = kotlin.math.abs(deltaY)
@@ -50,15 +50,15 @@ object SwipeDirectionResolver {
 
         return if (minorToMajor >= safe.diagonalRatio) {
             when {
-                horizontalSign < 0 && verticalSign < 0 -> SwipeDirection.UP_LEFT
-                horizontalSign > 0 && verticalSign < 0 -> SwipeDirection.UP_RIGHT
-                horizontalSign < 0 && verticalSign > 0 -> SwipeDirection.DOWN_LEFT
-                else -> SwipeDirection.DOWN_RIGHT
+                horizontalSign < 0 && verticalSign < 0 -> UnifiedSwipeDirection.UP_LEFT
+                horizontalSign > 0 && verticalSign < 0 -> UnifiedSwipeDirection.UP_RIGHT
+                horizontalSign < 0 && verticalSign > 0 -> UnifiedSwipeDirection.DOWN_LEFT
+                else -> UnifiedSwipeDirection.DOWN_RIGHT
             }
         } else if (absX > absY) {
-            if (horizontalSign < 0) SwipeDirection.LEFT else SwipeDirection.RIGHT
+            if (horizontalSign < 0) UnifiedSwipeDirection.LEFT else UnifiedSwipeDirection.RIGHT
         } else {
-            if (verticalSign < 0) SwipeDirection.UP else SwipeDirection.DOWN
+            if (verticalSign < 0) UnifiedSwipeDirection.UP else UnifiedSwipeDirection.DOWN
         }
     }
 }
@@ -75,7 +75,7 @@ object UnifiedKeyboardEngine {
         config: KeyGestureConfig = KeyGestureConfig()
     ): KeyActivation? {
         if (!key.directionalEnabled) return null
-        val direction = SwipeDirectionResolver.resolve(deltaX, deltaY, config) ?: return null
+        val direction = UnifiedSwipeDirectionResolver.resolve(deltaX, deltaY, config) ?: return null
         val output = key.directionalOutputs[direction] ?: return null
         return KeyActivation(
             keyId = key.id,

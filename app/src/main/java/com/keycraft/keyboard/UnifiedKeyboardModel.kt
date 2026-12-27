@@ -45,7 +45,7 @@ enum class KeyboardCommand {
     OPEN_CLIPBOARD
 }
 
-enum class SwipeDirection(val wireName: String, val dx: Int, val dy: Int) {
+enum class UnifiedSwipeDirection(val wireName: String, val dx: Int, val dy: Int) {
     UP_LEFT("up_left", -1, -1),
     UP("up", 0, -1),
     UP_RIGHT("up_right", 1, -1),
@@ -56,7 +56,7 @@ enum class SwipeDirection(val wireName: String, val dx: Int, val dy: Int) {
     DOWN_RIGHT("down_right", 1, 1);
 
     companion object {
-        fun fromWireName(value: String): SwipeDirection? =
+        fun fromWireName(value: String): UnifiedSwipeDirection? =
             entries.firstOrNull { it.wireName.equals(value.trim(), ignoreCase = true) }
     }
 }
@@ -152,7 +152,7 @@ data class UnifiedKey(
     val role: UnifiedKeyRole = UnifiedKeyRole.CHARACTER,
     val widthWeight: Float = 1f,
     val heightWeight: Float = 1f,
-    val directionalOutputs: Map<SwipeDirection, KeyOutput> = emptyMap(),
+    val directionalOutputs: Map<UnifiedSwipeDirection, KeyOutput> = emptyMap(),
     val directionalEnabled: Boolean = true,
     val longPressOutput: KeyOutput? = null,
     val repeatPolicy: KeyRepeatPolicy = KeyRepeatPolicy.DELAYED_REPEAT,
