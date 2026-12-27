@@ -213,7 +213,7 @@ class KeyCraftImeService : InputMethodService() {
                     ExpansionAction.SELECT_ALL -> connection.performContextMenuAction(android.R.id.selectAll)
                     ExpansionAction.COPY -> connection.performContextMenuAction(android.R.id.copy)
                     ExpansionAction.PASTE -> connection.performContextMenuAction(android.R.id.paste)
-                    ExpansionAction.TAB -> connection.commitText("\\t", 1)
+                    ExpansionAction.TAB -> connection.commitText("\t", 1)
                 }
             } else {
                 lastCommittedWord = if (original.startsWith(";")) original
