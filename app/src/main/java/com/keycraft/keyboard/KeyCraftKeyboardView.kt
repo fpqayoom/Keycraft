@@ -208,6 +208,18 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
+        if (key.value.startsWith("pcmode:")) {
+            val mode = key.value.removePrefix("pcmode:")
+            PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = mode))
+            ctrlLatched = false
+            altLatched = false
+            metaLatched = false
+            shifted = false
+            requestLayout()
+            invalidate()
+            playKeyFeedback()
+            return
+        }
         if (ctrlLatched || altLatched || metaLatched) {
             val code = when (key.value) {
                 "space" -> android.view.KeyEvent.KEYCODE_SPACE
@@ -306,6 +318,8 @@ class KeyCraftKeyboardView(
         "SCROLL_LOCK" -> android.view.KeyEvent.KEYCODE_SCROLL_LOCK
         "BREAK" -> android.view.KeyEvent.KEYCODE_BREAK
         "NUM" -> android.view.KeyEvent.KEYCODE_NUM_LOCK
+        "NUM_ENTER" -> android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        "NUM_EQUALS" -> android.view.KeyEvent.KEYCODE_NUMPAD_EQUALS
         "NUM_DIV" -> android.view.KeyEvent.KEYCODE_NUMPAD_DIVIDE
         "NUM_MUL" -> android.view.KeyEvent.KEYCODE_NUMPAD_MULTIPLY
         "NUM_SUB" -> android.view.KeyEvent.KEYCODE_NUMPAD_SUBTRACT
@@ -396,28 +410,57 @@ class KeyCraftKeyboardView(
                 Key(label, value, weight, kind)
             val pc = PcKeyboardStore.load(context)
             val rows = mutableListOf<List<Key>>()
-            if (pc.showFunctionRow) {
-                rows += listOf(
-                    key("Esc", "pc:ESC"), key("F1", "pc:F1"), key("F2", "pc:F2"), key("F3", "pc:F3"),
-                    key("F4", "pc:F4"), key("F5", "pc:F5"), key("F6", "pc:F6"), key("F7", "pc:F7"),
-                    key("F8", "pc:F8"), key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"), key("F12", "pc:F12")
-                )
-            }
             rows += listOf(
-                listOf(key("`", "`"), key("1"), key("2"), key("3"), key("4"), key("5"), key("6"), key("7"), key("8"), key("9"), key("0"), key("-", "-"), key("=", "="), key("⌫", "backspace", 1.8f, "special")),
-                listOf(key("Tab", "pc:TAB", 1.5f, "special"), key("Q"), key("W"), key("E"), key("R"), key("T"), key("Y"), key("U"), key("I"), key("O"), key("P"), key("[", "["), key("]", "]"), key("\\", "\\", 1.5f)),
-                listOf(key("Caps", "pc:CAPS", 1.7f, "special"), key("A"), key("S"), key("D"), key("F"), key("G"), key("H"), key("J"), key("K"), key("L"), key(";", ";"), key("'", "'"), key("Enter", "enter", 1.8f, "special")),
-                listOf(key("Shift", "shift", 1.8f, "special"), key("Z"), key("X"), key("C"), key("V"), key("B"), key("N"), key("M"), key(",", ","), key(".", "."), key("/", "/"), key("Shift", "shift", 1.8f, "special")),
-                listOf(key("Ctrl", "ctrl", 1.4f, "special"), key("Win", "meta", 1.2f, "special"), key("Alt", "alt", 1.2f, "special"), key("Space", "space", 5f, "special"), key("AltGr", "pc:ALT_RIGHT", 1.2f, "special"), key("Menu", "pc:MENU", 1.2f, "special"), key("Ctrl", "ctrl", 1.4f, "special"))
+                key("FULL", "pcmode:FULL", kind = "special"),
+                key("NUM", "pcmode:NUMERIC", kind = "special"),
+                key("NAV", "pcmode:NAVIGATION", kind = "special"),
+                key("FN", "pcmode:FUNCTION", kind = "special")
             )
-            if (pc.showNavigationCluster) rows += listOf(
-                listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"), key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT")),
-                listOf(key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"))
-            )
-            if (pc.showNumpad) rows += listOf(
-                listOf(key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB")),
-                listOf(key("7", "pc:NUM7"), key("8", "pc:NUM8"), key("9", "pc:NUM9"), key("+", "pc:NUM_ADD"), key("4", "pc:NUM4"), key("5", "pc:NUM5"), key("6", "pc:NUM6"), key("1", "pc:NUM1"), key("2", "pc:NUM2"), key("3", "pc:NUM3"), key("0", "pc:NUM0", 2f), key(".", "pc:NUM_DOT"))
-            )
+            when (pc.activeMode) {
+                "NUMERIC" -> {
+                    rows += listOf(key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB"))
+                    rows += listOf(key("7", "pc:NUM7"), key("8", "pc:NUM8"), key("9", "pc:NUM9"), key("+", "pc:NUM_ADD"))
+                    rows += listOf(key("4", "pc:NUM4"), key("5", "pc:NUM5"), key("6", "pc:NUM6"), key("Enter", "pc:NUM_ENTER"))
+                    rows += listOf(key("1", "pc:NUM1"), key("2", "pc:NUM2"), key("3", "pc:NUM3"), key("⌫", "backspace", kind = "special"))
+                    rows += listOf(key("0", "pc:NUM0", 2f), key(".", "pc:NUM_DOT"), key("=", "pc:NUM_EQUALS"))
+                }
+                "NAVIGATION" -> {
+                    rows += listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"))
+                    rows += listOf(key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("PrtSc", "pc:SYSRQ"), key("Menu", "pc:MENU"))
+                    rows += listOf(key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT"))
+                    rows += listOf(key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"), key("Tab", "pc:TAB"), key("Esc", "pc:ESC"))
+                }
+                "FUNCTION" -> {
+                    rows += listOf(key("Esc", "pc:ESC"), key("F1", "pc:F1"), key("F2", "pc:F2"), key("F3", "pc:F3"))
+                    rows += listOf(key("F4", "pc:F4"), key("F5", "pc:F5"), key("F6", "pc:F6"), key("F7", "pc:F7"))
+                    rows += listOf(key("F8", "pc:F8"), key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"))
+                    rows += listOf(key("F12", "pc:F12"), key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"))
+                }
+                else -> {
+                    if (pc.showFunctionRow) {
+                        rows += listOf(
+                            key("Esc", "pc:ESC"), key("F1", "pc:F1"), key("F2", "pc:F2"), key("F3", "pc:F3"),
+                            key("F4", "pc:F4"), key("F5", "pc:F5"), key("F6", "pc:F6"), key("F7", "pc:F7"),
+                            key("F8", "pc:F8"), key("F9", "pc:F9"), key("F10", "pc:F10"), key("F11", "pc:F11"), key("F12", "pc:F12")
+                        )
+                    }
+                    rows += listOf(
+                        listOf(key("`", "`"), key("1"), key("2"), key("3"), key("4"), key("5"), key("6"), key("7"), key("8"), key("9"), key("0"), key("-", "-"), key("=", "="), key("⌫", "backspace", 1.8f, "special")),
+                        listOf(key("Tab", "pc:TAB", 1.5f, "special"), key("Q"), key("W"), key("E"), key("R"), key("T"), key("Y"), key("U"), key("I"), key("O"), key("P"), key("[", "["), key("]", "]"), key("\\", "\\", 1.5f)),
+                        listOf(key("Caps", "pc:CAPS", 1.7f, "special"), key("A"), key("S"), key("D"), key("F"), key("G"), key("H"), key("J"), key("K"), key("L"), key(";", ";"), key("'", "'"), key("Enter", "enter", 1.8f, "special")),
+                        listOf(key("Shift", "shift", 1.8f, "special"), key("Z"), key("X"), key("C"), key("V"), key("B"), key("N"), key("M"), key(",", ","), key(".", "."), key("/", "/"), key("Shift", "shift", 1.8f, "special")),
+                        listOf(key("Ctrl", "ctrl", 1.4f, "special"), key("Win", "meta", 1.2f, "special"), key("Alt", "alt", 1.2f, "special"), key("Space", "space", 5f, "special"), key("AltGr", "pc:ALT_RIGHT", 1.2f, "special"), key("Menu", "pc:MENU", 1.2f, "special"), key("Ctrl", "ctrl", 1.4f, "special"))
+                    )
+                    if (pc.showNavigationCluster) rows += listOf(
+                        listOf(key("Ins", "pc:INSERT"), key("Home", "pc:HOME"), key("PgUp", "pc:PAGE_UP"), key("Del", "pc:FORWARD_DEL"), key("End", "pc:MOVE_END"), key("PgDn", "pc:PAGE_DOWN"), key("←", "pc:DPAD_LEFT"), key("↑", "pc:DPAD_UP"), key("↓", "pc:DPAD_DOWN"), key("→", "pc:DPAD_RIGHT")),
+                        listOf(key("PrtSc", "pc:SYSRQ"), key("ScrLk", "pc:SCROLL_LOCK"), key("Pause", "pc:BREAK"))
+                    )
+                    if (pc.showNumpad) rows += listOf(
+                        listOf(key("Num", "pc:NUM"), key("/", "pc:NUM_DIV"), key("*", "pc:NUM_MUL"), key("-", "pc:NUM_SUB")),
+                        listOf(key("7", "pc:NUM7"), key("8", "pc:NUM8"), key("9", "pc:NUM9"), key("+", "pc:NUM_ADD"), key("4", "pc:NUM4"), key("5", "pc:NUM5"), key("6", "pc:NUM6"), key("1", "pc:NUM1"), key("2", "pc:NUM2"), key("3", "pc:NUM3"), key("0", "pc:NUM0", 2f), key(".", "pc:NUM_DOT"))
+                    )
+                }
+            }
             return rows
         }
         val rows = AdvancedKeyStore.get(context, layout).rows.map { row ->
@@ -477,7 +520,9 @@ class KeyCraftKeyboardView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         activePreset = LayoutStore.getActive(context).preset
+        val pcMode = if (activePreset == "PC Full") PcKeyboardStore.load(context).activeMode else "FULL"
         val desiredHeight = (resources.displayMetrics.density * when {
+            activePreset == "PC Full" && pcMode != "FULL" -> if (resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels) 285 else 340
             activePreset == "PC Full" -> {
                 val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
                 if (landscape) 390 else if (floatingMode) 540 else 520
