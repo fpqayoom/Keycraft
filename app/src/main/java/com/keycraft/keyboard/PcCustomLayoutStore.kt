@@ -25,9 +25,11 @@ object PcCustomLayoutStore {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun all(context: Context): List<PcCustomLayout> = decode(
-        prefs(context).getString(DATA, "[]") ?: "[]"
-    )
+    fun all(context: Context): List<PcCustomLayout> {
+        val raw = runCatching { prefs(context).getString(DATA, "[]") ?: "[]" }
+            .getOrElse { return emptyList() }
+        return decode(raw)
+    }
 
     fun active(context: Context): PcCustomLayout? {
         val id = prefs(context).getString(ACTIVE, null) ?: return null

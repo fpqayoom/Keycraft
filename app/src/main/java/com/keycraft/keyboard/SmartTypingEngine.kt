@@ -176,19 +176,21 @@ object SmartTypingEngine {
 
     fun loadConfig(context: Context): SmartTypingConfig {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val mode = runCatching {
-            AutocorrectMode.valueOf(p.getString("autocorrect_mode", "BALANCED") ?: "BALANCED")
-        }.getOrDefault(AutocorrectMode.BALANCED)
-        return SmartTypingConfig(
-            suggestionsEnabled = p.getBoolean("suggestions", true),
-            autocorrectEnabled = p.getBoolean("autocorrect", true),
-            nextWordEnabled = p.getBoolean("next_word", true),
-            personalDictionaryEnabled = p.getBoolean("personal_dictionary", true),
-            wordCompletionEnabled = p.getBoolean("word_completion", true),
-            spellingCheckEnabled = p.getBoolean("spelling_check", true),
-            personalizedLearningEnabled = p.getBoolean("personalized_learning", true),
-            autocorrectMode = mode
-        )
+        return runCatching {
+            val mode = runCatching {
+                AutocorrectMode.valueOf(p.getString("autocorrect_mode", "BALANCED") ?: "BALANCED")
+            }.getOrDefault(AutocorrectMode.BALANCED)
+            SmartTypingConfig(
+                suggestionsEnabled = p.getBoolean("suggestions", true),
+                autocorrectEnabled = p.getBoolean("autocorrect", true),
+                nextWordEnabled = p.getBoolean("next_word", true),
+                personalDictionaryEnabled = p.getBoolean("personal_dictionary", true),
+                wordCompletionEnabled = p.getBoolean("word_completion", true),
+                spellingCheckEnabled = p.getBoolean("spelling_check", true),
+                personalizedLearningEnabled = p.getBoolean("personalized_learning", true),
+                autocorrectMode = mode
+            )
+        }.getOrDefault(SmartTypingConfig())
     }
 
     fun saveConfig(context: Context, config: SmartTypingConfig) {

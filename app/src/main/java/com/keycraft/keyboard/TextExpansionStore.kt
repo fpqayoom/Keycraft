@@ -38,9 +38,9 @@ object TextExpansionStore {
     private const val MAX_ENTRIES = 200
     private const val MAX_OUTPUT = 4000
 
-    fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, true)
+    fun isEnabled(context: Context): Boolean = runCatching {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+    }.getOrDefault(true)
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -48,8 +48,9 @@ object TextExpansionStore {
     }
 
     fun entries(context: Context): List<TextExpansion> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_ENTRIES, "[]") ?: "[]"
+        val raw = runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ENTRIES, "[]") ?: "[]"
+        }.getOrElse { return emptyList() }
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->

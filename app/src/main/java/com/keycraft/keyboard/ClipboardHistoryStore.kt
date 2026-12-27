@@ -24,8 +24,10 @@ object ClipboardHistoryStore {
     private const val MAX_LABEL = 60
 
     fun pasteMode(context: Context): ClipboardPasteMode {
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(MODE, ClipboardPasteMode.DIRECT_INPUT.name)
+        val saved = runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(MODE, ClipboardPasteMode.DIRECT_INPUT.name)
+        }.getOrNull()
         return runCatching { ClipboardPasteMode.valueOf(saved ?: "") }
             .getOrDefault(ClipboardPasteMode.SUGGESTION_BAR)
     }
@@ -37,8 +39,9 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun items(context: Context): List<ClipboardEntry> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY, "[]") ?: "[]"
+        val raw = runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        }.getOrElse { return emptyList() }
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->

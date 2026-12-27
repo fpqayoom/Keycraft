@@ -49,19 +49,21 @@ object KeyboardThemeStore {
     fun load(context: Context): KeyboardThemeConfig {
         val p=context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val d=presets.first()
-        return KeyboardThemeConfig(
-            name=p.getString("name",d.name)?:d.name,
-            backgroundColor=p.getInt("background",d.backgroundColor),
-            keyColor=p.getInt("key",d.keyColor), accentColor=p.getInt("accent",d.accentColor),
-            textColor=p.getInt("text",d.textColor), secondaryTextColor=p.getInt("secondary",d.secondaryTextColor),
-            borderColor=p.getInt("border",d.borderColor),
-            cornerRadiusDp=p.getFloat("radius",d.cornerRadiusDp).coerceIn(0f,24f),
-            keySpacingDp=p.getFloat("spacing",d.keySpacingDp).coerceIn(0f,12f),
-            borderWidthDp=p.getFloat("border_width",d.borderWidthDp).coerceIn(0f,4f),
-            gradientEnabled=p.getBoolean("gradient",d.gradientEnabled),
-            gradientEndColor=p.getInt("gradient_end",d.gradientEndColor),
-            backgroundImageUri=p.getString("background_image","")?:""
-        )
+        return runCatching {
+            KeyboardThemeConfig(
+                name=p.getString("name",d.name)?:d.name,
+                backgroundColor=p.getInt("background",d.backgroundColor),
+                keyColor=p.getInt("key",d.keyColor), accentColor=p.getInt("accent",d.accentColor),
+                textColor=p.getInt("text",d.textColor), secondaryTextColor=p.getInt("secondary",d.secondaryTextColor),
+                borderColor=p.getInt("border",d.borderColor),
+                cornerRadiusDp=p.getFloat("radius",d.cornerRadiusDp).coerceIn(0f,24f),
+                keySpacingDp=p.getFloat("spacing",d.keySpacingDp).coerceIn(0f,12f),
+                borderWidthDp=p.getFloat("border_width",d.borderWidthDp).coerceIn(0f,4f),
+                gradientEnabled=p.getBoolean("gradient",d.gradientEnabled),
+                gradientEndColor=p.getInt("gradient_end",d.gradientEndColor),
+                backgroundImageUri=p.getString("background_image","")?:""
+            )
+        }.getOrDefault(d)
     }
 
     fun save(context: Context, theme: KeyboardThemeConfig) {
