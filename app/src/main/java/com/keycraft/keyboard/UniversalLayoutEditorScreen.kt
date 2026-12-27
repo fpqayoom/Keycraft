@@ -147,6 +147,32 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         rowBounds.clear()
     }
 
+    fun updateSelectedKey(transform: (UnifiedKey) -> UnifiedKey) {
+        val current = layout ?: return
+        val layer = current.defaultLayer() ?: return
+        val id = selectedKeyId ?: return
+        val rows = layer.rows.map { row ->
+            row.map { key -> if (key.id == id) transform(key) else key }
+        }
+        update(current.copy(layers = current.layers.map {
+            if (it.id == layer.id) it.copy(rows = rows) else it
+        }))
+    }
+
+    fun deleteSelectedKey() {
+        val current = layout ?: return
+        val layer = current.defaultLayer() ?: return
+        val id = selectedKeyId ?: return
+        val rows = layer.rows.map { row -> row.filterNot { it.id == id } }
+        if (rows.sumOf { it.size } == layer.rows.sumOf { it.size }) return
+        update(current.copy(layers = current.layers.map {
+            if (it.id == layer.id) it.copy(rows = rows) else it
+        }))
+        keyBounds.remove(id)
+        selectedKeyId = null
+        notice = "Key deleted."
+    }
+
     fun exportLayout() {
         val current = layout ?: return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -283,16 +309,43 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                     color = Color(0xFF9DA8C0), fontSize = 11.sp)
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showAddKey = true; newLabel = ""; newOutput = ""; selectedKeyId = "row:${(layer?.rows?.lastIndex ?: 0).coerceAtLeast(0)}" },
-                    Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = UniversalAccent)) {
+            val selectedKey = layer?.rows?.flatten()?.firstOrNull { it.id == selectedKeyId }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {
+                    selectedKeyId = null
+                    showAddKey = true
+                    newLabel = ""
+                    newOutput = ""
+                    selectedKeyId = "row:${(layer?.rows?.lastIndex ?: 0).coerceAtLeast(0)}"
+                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = UniversalAccent)) {
                     Text("+ Add key")
                 }
-                OutlinedButton(onClick = {
-                    val key = layer?.rows?.flatten()?.firstOrNull { it.id == selectedKeyId }
-                    if (key != null) notice = "Selected: ${key.label} • ${LegacyKeyOutputCodec.encode(key.output)}"
-                }, Modifier.weight(1f)) { Text("Key details") }
+                OutlinedButton(
+                    onClick = { updateSelectedKey { it.copy(widthWeight = (it.widthWeight - 0.25f).coerceAtLeast(0.25f)) } },
+                    enabled = selectedKey != null
+                ) { Text("W−") }
+                OutlinedButton(
+                    onClick = { updateSelectedKey { it.copy(widthWeight = (it.widthWeight + 0.25f).coerceAtMost(8f)) } },
+                    enabled = selectedKey != null
+                ) { Text("W+") }
+                OutlinedButton(
+                    onClick = { updateSelectedKey { it.copy(heightWeight = (it.heightWeight - 0.25f).coerceAtLeast(0.5f)) } },
+                    enabled = selectedKey != null
+                ) { Text("H−") }
+                OutlinedButton(
+                    onClick = { updateSelectedKey { it.copy(heightWeight = (it.heightWeight + 0.25f).coerceAtMost(4f)) } },
+                    enabled = selectedKey != null
+                ) { Text("H+") }
+                TextButton(onClick = { deleteSelectedKey() }, enabled = selectedKey != null) {
+                    Text("Delete", color = Color(0xFFFF7B86))
+                }
             }
+            Text(
+                selectedKey?.let { "Selected: ${it.label} • width ${it.widthWeight} • height ${it.heightWeight}" }
+                    ?: "Select a key to resize or delete it.",
+                color = Color(0xFF9DA8C0),
+                fontSize = 11.sp
+            )
         }
     }
 
