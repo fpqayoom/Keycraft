@@ -152,6 +152,22 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().background(Color(0xFF0D1120), RoundedCornerShape(10.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("ROW ${rowIndex + 1}", color = PcStudioCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(contentPadding = PaddingValues(2.dp), onClick = {
+                                if (rowIndex > 0) {
+                                    val next = rows.toMutableList()
+                                    val moved = next.removeAt(rowIndex)
+                                    next.add(rowIndex - 1, moved)
+                                    rows = next
+                                }
+                            }) { Text("↑", color = Color.White) }
+                            TextButton(contentPadding = PaddingValues(2.dp), onClick = {
+                                if (rowIndex < rows.lastIndex) {
+                                    val next = rows.toMutableList()
+                                    val moved = next.removeAt(rowIndex)
+                                    next.add(rowIndex + 1, moved)
+                                    rows = next
+                                }
+                            }) { Text("↓", color = Color.White) }
                             TextButton(onClick = { rows = rows.filterIndexed { i, _ -> i != rowIndex } }) { Text("Remove row", color = Color(0xFFE87988)) }
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
