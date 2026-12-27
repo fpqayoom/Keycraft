@@ -27,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.UUID
-import kotlin.math.hypot
 
 private val UniversalBg = Color(0xFF080A14)
 private val UniversalPanel = Color(0xFF14182A)
@@ -42,61 +41,51 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
     var showLayouts by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<UnifiedKeyboardLayout?>(null) }
     var renameValue by remember { mutableStateOf("") }
-    var showAddKey by remember { mutableStateOf(false) }
-    var newLabel by remember { mutableStateOf("") }
-    var newOutput by remember { mutableStateOf("") }
+    var editingKey by remember { mutableStateOf<UnifiedKey?>(null) }
+    var addKeyRow by remember { mutableStateOf<Int?>(null) }
     var selectedKeyId by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val keyBounds = remember { mutableStateMapOf<String, Rect>() }
+    val rowBounds = remember { mutableStateMapOf<Int, Rect>() }
+    var dragDelta by remember { mutableStateOf(Offset.Zero) }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
-            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(layout?.let { item -> UnifiedKeyboardStore.exportJson(item) } ?: "") }
+            val json = layout?.let { UnifiedKeyboardStore.exportJson(it) } ?: error("No layout selected")
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) } ?: error("Cannot write file")
             notice = "Layout exported successfully."
         }.onFailure { notice = "Could not export layout: ${it.message}" }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            val imported = raw?.let { UnifiedKeyboardStore.importJson(context, it) }
-            if (imported == null) notice = "This file is not a valid KeyCraft layout."
-            else {
-                UnifiedKeyboardStore.setActive(context, imported.id)
-                layout = imported
-                notice = "Layout imported and activated."
-            }
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot read file")
+            val imported = UnifiedKeyboardStore.importJson(context, raw) ?: error("Invalid KeyCraft layout file")
+            UnifiedKeyboardStore.setActive(context, imported.id)
+            layout = imported
+            notice = "Layout imported and activated."
         }.onFailure { notice = "Could not import layout: ${it.message}" }
     }
-    val keyBounds = remember { mutableStateMapOf<String, Rect>() }
-    val rowBounds = remember { mutableStateMapOf<Int, Rect>() }
-    var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragDelta by remember { mutableStateOf(Offset.Zero) }
 
     fun update(next: UnifiedKeyboardLayout) {
         if (UnifiedKeyboardStore.save(context, next)) layout = next
         else notice = "Could not save this layout. Check its size or available storage."
     }
-
     fun ensureLayout(): UnifiedKeyboardLayout {
         layout?.let { return it }
-        val created = UnifiedKeyboardStore.createBlank(context)
-        if (created != null) {
-            UnifiedKeyboardStore.setActive(context, created.id)
-            layout = created
-            return created
-        }
-        return UnifiedKeyboardStore.createBlank(context, "My Keyboard")!!
+        val created = UnifiedKeyboardStore.createBlank(context) ?: error("Could not create layout")
+        UnifiedKeyboardStore.setActive(context, created.id)
+        layout = created
+        return created
     }
-
-    fun addRow(atTop: Boolean) {
+    fun changeRows(transform: (List<List<UnifiedKey>>) -> List<List<UnifiedKey>>) {
         val current = ensureLayout()
         val layer = current.defaultLayer() ?: return
-        val rows = layer.rows.toMutableList()
-        if (atTop) rows.add(0, emptyList()) else rows.add(emptyList())
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows) else it
-        }))
+        val changed = transform(layer.rows)
+        update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = changed) else it }))
+        keyBounds.clear()
+        rowBounds.clear()
     }
-
-    fun addKeyToRow(rowIndex: Int, label: String, output: String) {
+    fun addKey(rowIndex: Int, label: String, output: KeyOutput, directions: Map<UnifiedSwipeDirection, KeyOutput>) {
         val current = ensureLayout()
         val layer = current.defaultLayer() ?: return
         val rows = layer.rows.map { it.toMutableList() }.toMutableList()
@@ -104,177 +93,220 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         val key = UnifiedKey(
             id = UUID.randomUUID().toString(),
             label = label.take(32),
-            output = LegacyKeyOutputCodec.decode(output.ifBlank { label }),
-            role = if (output.startsWith("pc:")) UnifiedKeyRole.FUNCTION else UnifiedKeyRole.CHARACTER
+            output = output,
+            role = when (output) {
+                is KeyOutput.Command -> UnifiedKeyRole.ACTION
+                is KeyOutput.Modifier -> UnifiedKeyRole.MODIFIER
+                is KeyOutput.PhysicalKey -> UnifiedKeyRole.FUNCTION
+                else -> UnifiedKeyRole.CHARACTER
+            },
+            directionalOutputs = directions
         )
         rows[rowIndex].add(key)
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows.map { row -> row.toList() }) else it
-        }))
+        update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows.map { r -> r.toList() }) else it }))
         selectedKeyId = key.id
     }
-
-    fun moveKey(keyId: String, dropAt: Offset) {
+    fun saveKey(key: UnifiedKey?, rowIndex: Int, label: String, output: KeyOutput, directions: Map<UnifiedSwipeDirection, KeyOutput>) {
+        if (key == null) addKey(rowIndex, label, output, directions)
+        else {
+            val current = layout ?: return
+            val layer = current.defaultLayer() ?: return
+            val rows = layer.rows.map { row -> row.map { old ->
+                if (old.id == key.id) old.copy(label = label, output = output, directionalOutputs = directions) else old
+            } }
+            update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows) else it }))
+        }
+        editingKey = null
+        addKeyRow = null
+    }
+    fun moveKey(keyId: String, target: Offset) {
         val current = layout ?: return
         val layer = current.defaultLayer() ?: return
         val rows = layer.rows.map { it.toMutableList() }.toMutableList()
-        val sourceRow = rows.indexOfFirst { row -> row.any { it.id == keyId } }
-        if (sourceRow < 0) return
-        val moving = rows[sourceRow].first { it.id == keyId }
-        rows[sourceRow].removeAll { it.id == keyId }
+        val source = rows.indexOfFirst { row -> row.any { it.id == keyId } }
+        if (source < 0) return
+        val key = rows[source].first { it.id == keyId }
+        rows[source].removeAll { it.id == keyId }
         val targetRow = rowBounds.entries.minByOrNull { (_, rect) ->
-            if (dropAt.y < rect.top) rect.top - dropAt.y
-            else if (dropAt.y > rect.bottom) dropAt.y - rect.bottom else 0f
-        }?.key?.coerceIn(0, rows.lastIndex.coerceAtLeast(0)) ?: sourceRow
-        val target = rows.getOrNull(targetRow) ?: return
-        val targetKeyIndex = target.indexOfFirst { key ->
-            val rect = keyBounds[key.id]
-            rect != null && dropAt.x < rect.center.x
+            when { target.y < rect.top -> rect.top - target.y; target.y > rect.bottom -> target.y - rect.bottom; else -> 0f }
+        }?.key?.coerceIn(0, rows.lastIndex.coerceAtLeast(0)) ?: source
+        val destination = rows.getOrNull(targetRow) ?: return
+        val insertAt = destination.indexOfFirst { other -> keyBounds[other.id]?.let { target.x < it.center.x } == true }
+        if (insertAt >= 0) destination.add(insertAt, key) else destination.add(key)
+        update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows) else it }))
+    }
+
+    Surface(Modifier.fillMaxSize(), color = UniversalBg) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onBack) { Text("← Back") }
+                Column(Modifier.weight(1f)) {
+                    Text("UNIVERSAL LAYOUT EDITOR", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("One flexible keyboard. Build it your way.", color = UniversalCyan, fontSize = 11.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { showLayouts = true }, colors = ButtonDefaults.buttonColors(containerColor = UniversalAccent)) {
+                    Text(layout?.name ?: "Choose layout")
+                }
+                OutlinedButton(onClick = { exportLauncher.launch((layout?.name ?: "KeyCraft").replace(Regex("[^A-Za-z0-9_-]"), "_") + ".keycraft.json") }) { Text("Export") }
+                OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) }) { Text("Import") }
+            }
+            Text("Long-press a key and drag it to another position. Tap a key to edit it.", color = Color(0xFFADB5CA), fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val current = ensureLayout()
+                    val rows = current.defaultLayer()?.rows.orEmpty()
+                    changeRows { listOf(emptyList()) + it }
+                }, modifier = Modifier.weight(1f)) { Text("+ Add row at top") }
+                OutlinedButton(onClick = { changeRows { it + listOf(emptyList()) } }, modifier = Modifier.weight(1f)) { Text("+ Add row at bottom") }
+            }
+
+            val activeLayout = layout ?: ensureLayout()
+            val activeLayer = activeLayout.defaultLayer()
+            if (activeLayer == null) {
+                Text("This layout has no editable layer.", color = Color.White)
+            } else {
+                activeLayer.rows.forEachIndexed { rowIndex, row ->
+                    Column(
+                        Modifier.fillMaxWidth().onGloballyPositioned { rowBounds[rowIndex] = it.boundsInRoot() }
+                            .background(UniversalPanel, RoundedCornerShape(14.dp)).padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("ROW ${rowIndex + 1}", color = UniversalCyan, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { changeRows { rows ->
+                                if (rowIndex == 0) rows else rows.toMutableList().also { r -> val v = r.removeAt(rowIndex); r.add(rowIndex - 1, v) }
+                            } }, enabled = rowIndex > 0) { Text("↑") }
+                            TextButton(onClick = { changeRows { rows ->
+                                if (rowIndex >= rows.lastIndex) rows else rows.toMutableList().also { r -> val v = r.removeAt(rowIndex); r.add(rowIndex + 1, v) }
+                            } }, enabled = rowIndex < activeLayer.rows.lastIndex) { Text("↓") }
+                            TextButton(onClick = {
+                                if (activeLayer.rows.size <= 1) notice = "A layout must keep at least one row."
+                                else changeRows { it.filterIndexed { i, _ -> i != rowIndex } }
+                            }) { Text("Delete", color = Color(0xFFFF7B86)) }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            row.forEach { key ->
+                                val selected = selectedKeyId == key.id
+                                Surface(
+                                    modifier = Modifier.width((64 * key.widthWeight).dp).height((48 * key.heightWeight).dp)
+                                        .onGloballyPositioned { keyBounds[key.id] = it.boundsInRoot() }
+                                        .graphicsLayer { translationX = if (draggingKeyId == key.id) dragDelta.x else 0f; translationY = if (draggingKeyId == key.id) dragDelta.y else 0f }
+                                        .pointerInput(key.id, rowIndex) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { selectedKeyId = key.id; dragDelta = Offset.Zero; draggingKeyId = key.id },
+                                                onDrag = { change, amount -> change.consume(); dragDelta += amount },
+                                                onDragEnd = {
+                                                    val origin = keyBounds[key.id]?.center ?: Offset.Zero
+                                                    moveKey(key.id, origin + dragDelta)
+                                                    draggingKeyId = null
+                                                    dragDelta = Offset.Zero
+                                                },
+                                                onDragCancel = { draggingKeyId = null; dragDelta = Offset.Zero }
+                                            )
+                                        },
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (selected) UniversalAccent else UniversalKey,
+                                    onClick = { selectedKeyId = key.id; editingKey = key }
+                                ) {
+                                    Box(Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.Center) {
+                                        Text(key.label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick = { addKeyRow = rowIndex }, modifier = Modifier.height(48.dp)) { Text("+ Key") }
+                        }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { addKeyRow = activeLayer?.rows?.lastIndex ?: 0 }, modifier = Modifier.fillMaxWidth()) { Text("+ Add key to last row") }
+            Text("KEYCRAFT • UNIVERSAL EDITOR", color = Color(0xFF68718A), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
-        if (targetKeyIndex >= 0) target.add(targetKeyIndex, moving) else target.add(moving)
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows) else it
-        }))
     }
 
-    fun reorderRow(index: Int, delta: Int) {
-        val current = layout ?: return
-        val layer = current.defaultLayer() ?: return
-        val target = index + delta
-        if (target !in layer.rows.indices) return
-        val rows = layer.rows.toMutableList()
-        val item = rows.removeAt(index)
-        rows.add(target, item)
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows) else it
-        }))
-        keyBounds.clear()
-        rowBounds.clear()
+    if (addKeyRow != null || editingKey != null) {
+        val targetRow = addKeyRow ?: (layout?.defaultLayer()?.rows?.indexOfFirst { row -> row.any { it.id == editingKey?.id } } ?: 0).coerceAtLeast(0)
+        val key = editingKey
+        UniversalKeyAssignmentDialog(
+            initialLabel = key?.label.orEmpty(),
+            initialOutput = key?.let { LegacyKeyOutputCodec.encode(it.output) }.orEmpty(),
+            onDismiss = { addKeyRow = null; editingKey = null },
+            onSave = { label, output, directions ->
+                saveKey(key, targetRow, label, output, directions)
+            }
+        )
     }
 
-    fun removeRow(index: Int) {
-        val current = layout ?: return
-        val layer = current.defaultLayer() ?: return
-        if (layer.rows.size <= 1) {
-            notice = "A layout must keep at least one row."
-            return
-        }
-        val rows = layer.rows.toMutableList().also { it.removeAt(index) }
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows) else it
-        }))
-        keyBounds.clear()
-        rowBounds.clear()
-    }
-
-    fun updateSelectedKey(transform: (UnifiedKey) -> UnifiedKey) {
-        val current = layout ?: return
-        val layer = current.defaultLayer() ?: return
-        val id = selectedKeyId ?: return
-        val rows = layer.rows.map { row ->
-            row.map { key -> if (key.id == id) transform(key) else key }
-        }
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows) else it
-        }))
-    }
-
-    fun deleteSelectedKey() {
-        val current = layout ?: return
-        val layer = current.defaultLayer() ?: return
-        val id = selectedKeyId ?: return
-        val rows = layer.rows.map { row -> row.filterNot { it.id == id } }
-        if (rows.sumOf { it.size } == layer.rows.sumOf { it.size }) return
-        update(current.copy(layers = current.layers.map {
-            if (it.id == layer.id) it.copy(rows = rows) else it
-        }))
-        keyBounds.remove(id)
-        selectedKeyId = null
-        notice = "Key deleted."
-    }
-
-    fun exportLayout() {
-        val item = layout ?: return
-        exportLauncher.launch(item.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".keycraft.json")
-    }
-
-    fun importLayout() {
-        importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream"))
-    }
     if (showLayouts) {
         AlertDialog(
             onDismissRequest = { showLayouts = false },
-            title = { Text("Layouts") },
+            title = { Text("Choose a layout") },
             text = {
-                Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("BUILT-IN STARTERS", color = UniversalCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("STARTER TEMPLATES", color = UniversalCyan, fontWeight = FontWeight.Bold)
                     listOf("English", "Arabic", "Chinese").forEach { name ->
                         OutlinedButton(onClick = {
-                            val copy = UnifiedKeyboardStore.duplicate(context, UniversalBuiltInLayouts.create(name), "$name (Custom)")
+                            val template = UniversalBuiltInLayouts.create(name)
+                            val copy = UnifiedKeyboardStore.duplicate(context, template, "$name (Custom)")
                             if (copy != null) {
                                 UnifiedKeyboardStore.setActive(context, copy.id)
                                 layout = copy
                                 showLayouts = false
+                                selectedKeyId = null
                             } else notice = "Could not create a layout copy."
                         }, modifier = Modifier.fillMaxWidth()) { Text("$name • Create editable copy") }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text("MY SAVED LAYOUTS", color = UniversalCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Divider()
+                    Text("SAVED LAYOUTS", color = UniversalCyan, fontWeight = FontWeight.Bold)
                     UnifiedKeyboardStore.all(context).forEach { item ->
                         Column(Modifier.fillMaxWidth().background(UniversalPanel, RoundedCornerShape(10.dp)).padding(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = {
                                     UnifiedKeyboardStore.setActive(context, item.id)
                                     layout = item
-                                    showLayouts = false
                                     selectedKeyId = null
+                                    showLayouts = false
                                     keyBounds.clear()
                                     rowBounds.clear()
-                                }, modifier = Modifier.weight(1f)) {
-                                    Text((if (layout?.id == item.id) "✓ " else "") + item.name, color = Color.White)
-                                }
+                                }, modifier = Modifier.weight(1f)) { Text((if (layout?.id == item.id) "✓ " else "") + item.name) }
                                 TextButton(onClick = { renameTarget = item; renameValue = item.name }) { Text("Rename") }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row {
                                 TextButton(onClick = {
                                     val copy = UnifiedKeyboardStore.duplicate(context, item)
-                                    if (copy != null) {
-                                        UnifiedKeyboardStore.setActive(context, copy.id)
-                                        layout = copy
-                                    } else notice = "Could not duplicate this layout."
+                                    if (copy != null) { UnifiedKeyboardStore.setActive(context, copy.id); layout = copy }
+                                    else notice = "Could not duplicate layout."
                                 }) { Text("Duplicate") }
                                 TextButton(onClick = {
-                                    if (UnifiedKeyboardStore.delete(context, item.id)) {
-                                        layout = UnifiedKeyboardStore.active(context)
-                                        selectedKeyId = null
-                                    } else notice = "Could not delete this layout."
+                                    if (UnifiedKeyboardStore.delete(context, item.id)) layout = UnifiedKeyboardStore.active(context)
+                                    else notice = "Could not delete layout."
                                 }) { Text("Delete", color = Color(0xFFFF7B86)) }
                             }
                         }
                     }
                     TextButton(onClick = {
                         val created = UnifiedKeyboardStore.createBlank(context)
-                        if (created != null) {
-                            UnifiedKeyboardStore.setActive(context, created.id)
-                            layout = created
-                            showLayouts = false
-                        }
-                    }) { Text("+ New layout", color = UniversalAccent) }
+                        if (created != null) { UnifiedKeyboardStore.setActive(context, created.id); layout = created; showLayouts = false }
+                        else notice = "Could not create layout."
+                    }) { Text("+ New blank layout") }
                 }
             },
             confirmButton = { TextButton(onClick = { showLayouts = false }) { Text("Close") } }
         )
     }
-
     renameTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text("Rename layout") },
-            text = {
-                OutlinedTextField(value = renameValue, onValueChange = { renameValue = it.take(80) },
-                    singleLine = true, label = { Text("Layout name") })
-            },
+            text = { OutlinedTextField(renameValue, { renameValue = it.take(80) }, singleLine = true, label = { Text("Layout name") }) },
             confirmButton = {
                 TextButton(onClick = {
                     val updated = UnifiedKeyboardStore.rename(context, target.id, renameValue)
@@ -286,17 +318,22 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
         )
     }
-
-
     notice?.let { message ->
-        AlertDialog(
-            onDismissRequest = { notice = null },
-            title = { Text("KeyCraft") },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }
-        )
+        AlertDialog(onDismissRequest = { notice = null }, title = { Text("KeyCraft") }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
     }
 }
+
+@Composable
+private fun Surface(
+    modifier: Modifier,
+    color: Color,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.material3.Surface(modifier = modifier, color = color, content = content)
+}
+
+private var draggingKeyId by mutableStateOf<String?>(null)
 
 private object UniversalBuiltInLayouts {
     fun create(name: String): UnifiedKeyboardLayout {
@@ -307,21 +344,16 @@ private object UniversalBuiltInLayouts {
             else -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
         }
         val keys = rows.mapIndexed { rowIndex, row ->
-            row.map { char ->
-                UnifiedKey(
-                    id = "${id}-${rowIndex}-${char.code}",
-                    label = char.toString(),
-                    output = KeyOutput.Text(char.toString())
-                )
-            }
+            row.map { char -> UnifiedKey(
+                id = "${id}-${rowIndex}-${char.code}",
+                label = char.toString(),
+                output = KeyOutput.Text(char.toString())
+            ) }
         }
         val layer = UnifiedKeyboardLayer("main", "Main", keys)
         return UnifiedKeyboardLayout(
-            id = id,
-            name = name,
-            formFactor = KeyboardFormFactor.UNIVERSAL,
-            layers = listOf(layer),
-            defaultLayerId = "main",
+            id = id, name = name, formFactor = KeyboardFormFactor.UNIVERSAL,
+            layers = listOf(layer), defaultLayerId = "main",
             languageTag = when (name) { "Arabic" -> "ar"; "Chinese" -> "zh"; else -> "en" },
             builtIn = true
         )
