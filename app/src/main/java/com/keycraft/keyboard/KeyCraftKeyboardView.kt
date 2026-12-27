@@ -175,6 +175,12 @@ class KeyCraftKeyboardView(
      */
     private fun performDirectionalAction(action: String) {
         when (action) {
+            "@delete" -> { playKeyFeedback(); dispatch(KeyboardAction.PhysicalKey(android.view.KeyEvent.KEYCODE_FORWARD_DEL)) }
+            "@escape" -> { playKeyFeedback(); dispatch(KeyboardAction.PhysicalKey(android.view.KeyEvent.KEYCODE_ESCAPE)) }
+            "@undo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.undo)) }
+            "@redo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.redo)) }
+            "@clipboard" -> { playKeyFeedback(); dispatch(KeyboardAction.OpenClipboard) }
+            "@switch_language" -> { playKeyFeedback(); dispatch(KeyboardAction.SwitchLayout) }
             "@space" -> sendCharacter(" ")
             "@backspace" -> {
                 playKeyFeedback()
@@ -211,6 +217,10 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
+        if (key.value.startsWith("@")) {
+            performDirectionalAction(key.value)
+            return
+        }
         if (key.value.startsWith("pcmode:")) {
             val mode = key.value.removePrefix("pcmode:")
             PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = mode))
@@ -406,6 +416,31 @@ class KeyCraftKeyboardView(
     }
 
     private fun letterRows(): List<List<Key>> {
+        // A selected universal layout takes priority over legacy mobile/PC presets.
+        // The old layouts remain available as a fallback until Stage F migration.
+        val universal = UnifiedKeyboardStore.active(context)
+        val universalRows = universal?.defaultLayer()?.rows
+        if (universal != null && !universalRows.isNullOrEmpty()) {
+            activePreset = "UNIVERSAL"
+            return universalRows.map { row ->
+                row.map { item ->
+                    val encoded = LegacyKeyOutputCodec.encode(item.output)
+                    val action = encoded.startsWith("@") || encoded.startsWith("pc:") ||
+                        encoded.startsWith("pcmode:") || encoded in setOf("ctrl", "alt", "meta")
+                    Key(
+                        label = item.label,
+                        value = encoded,
+                        weight = item.widthWeight,
+                        kind = if (action) "special" else "normal",
+                        heightScale = item.heightWeight.coerceIn(0.7f, 1.4f),
+                        directionalOutputs = item.directionalOutputs.mapKeys { it.key.wireName }
+                            .mapValues { LegacyKeyOutputCodec.encode(it.value) },
+                        directionalEnabled = item.directionalEnabled
+                    )
+                }
+            }
+        }
+
         val layout = LayoutStore.getActive(context)
         activePreset = layout.preset
         if (layout.preset == "PC Full") {
