@@ -255,7 +255,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                                             },
                                         color = if (selectedKeyId == key.id) UniversalAccent else UniversalKey,
                                         shape = RoundedCornerShape(9.dp),
-                                        onClick = { selectedKeyId = key.id }
+                                        onClick = { selectedKeyId = key.id; newLabel = key.label; newOutput = LegacyKeyOutputCodec.encode(key.output); showAddKey = true }
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(key.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -297,27 +297,52 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
     }
 
     if (showAddKey) {
-        AlertDialog(
-            onDismissRequest = { showAddKey = false },
-            title = { Text("Add key") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newLabel, { newLabel = it.take(32) }, label = { Text("Key label (A, Ctrl, F1, Enter)") }, singleLine = true)
-                    OutlinedTextField(newOutput, { newOutput = it.take(64) }, label = { Text("Output or action (optional)") }, singleLine = true)
-                    Text("Examples: abc, 1, @space, @paste, ctrl, pc:F1", color = Color.Gray, fontSize = 11.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (newLabel.isNotBlank()) {
-                        val rowIndex = selectedKeyId?.removePrefix("row:")?.toIntOrNull()
-                            ?: (layer?.rows?.lastIndex ?: 0).coerceAtLeast(0)
-                        addKeyToRow(rowIndex, newLabel.trim(), newOutput.trim())
-                        showAddKey = false
+        UniversalKeyAssignmentDialog(
+            initialLabel = newLabel,
+            initialOutput = newOutput,
+            onDismiss = { showAddKey = false },
+            onSave = { label, output, directions ->
+                val rowIndex = selectedKeyId?.removePrefix("row:")?.toIntOrNull()
+                    ?: (layer?.rows?.lastIndex ?: 0).coerceAtLeast(0)
+                val currentLayout = ensureLayout()
+                val currentLayer = currentLayout.defaultLayer()
+                if (currentLayer != null) {
+                    val rows = currentLayer.rows.map { it.toMutableList() }.toMutableList()
+                    while (rows.size <= rowIndex) rows.add(mutableListOf())
+                    val existing = rows.flatten().firstOrNull { it.id == selectedKeyId }
+                    val key = if (existing != null) {
+                        existing.copy(
+                            label = label,
+                            output = output,
+                            directionalOutputs = directions
+                        )
+                    } else {
+                        UnifiedKey(
+                            id = UUID.randomUUID().toString(),
+                            label = label,
+                            output = output,
+                            role = when (output) {
+                                is KeyOutput.Modifier -> UnifiedKeyRole.MODIFIER
+                                is KeyOutput.PhysicalKey -> UnifiedKeyRole.FUNCTION
+                                is KeyOutput.Command -> UnifiedKeyRole.ACTION
+                                else -> UnifiedKeyRole.CHARACTER
+                            },
+                            directionalOutputs = directions
+                        )
                     }
-                }, enabled = newLabel.isNotBlank()) { Text("Add") }
-            },
-            dismissButton = { TextButton(onClick = { showAddKey = false }) { Text("Cancel") } }
+                    if (existing != null) {
+                        for (r in rows.indices) {
+                            val idx = rows[r].indexOfFirst { it.id == existing.id }
+                            if (idx >= 0) rows[r][idx] = key
+                        }
+                    } else rows[rowIndex].add(key)
+                    update(currentLayout.copy(layers = currentLayout.layers.map {
+                        if (it.id == currentLayer.id) it.copy(rows = rows.map { row -> row.toList() }) else it
+                    }))
+                    selectedKeyId = key.id
+                }
+                showAddKey = false
+            }
         )
     }
 
