@@ -85,7 +85,7 @@ object LegacyKeyOutputCodec {
             "escape", "@escape", "pc:ESC" -> if (value == "pc:ESC") {
                 KeyOutput.PhysicalKey("ESC")
             } else KeyOutput.Command(KeyboardCommand.ESCAPE)
-            "delete", "pc:FORWARD_DEL" -> if (value.startsWith("pc:")) {
+            "delete", "@delete", "pc:FORWARD_DEL" -> if (value.startsWith("pc:")) {
                 KeyOutput.PhysicalKey("FORWARD_DEL")
             } else KeyOutput.Command(KeyboardCommand.DELETE)
             "shift", "@shift" -> KeyOutput.Command(KeyboardCommand.SHIFT)
@@ -177,15 +177,16 @@ data class UnifiedKeyboardLayout(
 
     fun isStructurallyValid(): Boolean {
         if (id.isBlank() || name.isBlank() || layers.isEmpty()) return false
-        if (layers.none { it.id == defaultLayerId }) return false
-        if (layers.any { it.id.isBlank() || it.rows.isEmpty() }) return false
-        if (layers.any { layer -> layer.rows.any { row -> row.isEmpty() } }) return false
-        return layers.all { layer ->
-            layer.rows.flatten().all { key ->
-                key.id.isNotBlank() && key.label.isNotBlank() &&
-                    key.widthWeight.isFinite() && key.widthWeight in 0.25f..6f &&
-                    key.heightWeight.isFinite() && key.heightWeight in 0.5f..3f
-            }
+        if (layers.count { it.id == defaultLayerId } != 1) return false
+        if (layers.any { it.id.isBlank() || it.name.isBlank() || it.rows.isEmpty() }) return false
+        if (layers.map { it.id }.toSet().size != layers.size) return false
+        if (layers.any { layer -> layer.rows.any { it.isEmpty() } }) return false
+        val allKeys = layers.flatMap { layer -> layer.rows.flatten() }
+        if (allKeys.map { it.id }.toSet().size != allKeys.size) return false
+        return allKeys.all { key ->
+            key.id.isNotBlank() && key.label.isNotBlank() &&
+                key.widthWeight.isFinite() && key.widthWeight in 0.25f..6f &&
+                key.heightWeight.isFinite() && key.heightWeight in 0.5f..3f
         }
     }
 }
