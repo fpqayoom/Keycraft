@@ -680,7 +680,8 @@ class KeyCraftKeyboardView(
                     rowTop + (rowHeight + keyHeight) / 2f
                 )
 
-                val accent = key.value in listOf("enter", "shift", "backspace", "symbols") ||
+                val accent = key.value == "pcmode:${pcConfig.activeMode}" ||
+                    key.value in listOf("enter", "shift", "backspace", "symbols") ||
                     (key.value == "ctrl" && ctrlLatched) ||
                     (key.value == "alt" && altLatched) ||
                     (key.value == "meta" && metaLatched)
