@@ -389,7 +389,6 @@ class KeyCraftKeyboardView(
         val gap = theme.keySpacingDp * density
         val pad = 5f * density
         val top = (if (floatingMode) 76f else 48f) * density
-        val rowHeight = (height - top - 12f * density) / 4.25f
 
         val suggestionRects = mutableListOf<Pair<RectF, String>>()
         val barTop = (if (floatingMode) 34f else 5f) * density
@@ -460,6 +459,8 @@ class KeyCraftKeyboardView(
                 ) + listOf(Key("⌫", "backspace", 1.25f, "special"))
         )
 
+        val rowSlots = activeRows.size + 1
+        val rowHeight = (height - top - 12f * density) / (rowSlots + 1.25f)
         val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
@@ -468,7 +469,7 @@ class KeyCraftKeyboardView(
                 gap * (keys.size - 1) - centerGap
 
             var x = pad
-            if (rowIndex == 1 && activePreset == "QWERTY" && !symbols) {
+            if (rowIndex == 1 && activePreset in setOf("QWERTY", "PC Extended") && !symbols) {
                 x += 10f * density
             }
 
@@ -597,7 +598,7 @@ class KeyCraftKeyboardView(
             }
         }
 
-        val bottomY = top + 3 * (rowHeight + gap)
+        val bottomY = top + activeRows.size * (rowHeight + gap)
         val bottomKeys = if (splitConfig.enabled) listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),

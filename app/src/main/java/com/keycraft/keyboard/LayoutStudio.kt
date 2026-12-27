@@ -114,6 +114,55 @@ fun LayoutStudioScreen(
                     color = Color(0xFFADB5CA), fontSize = 13.sp)
             }
 
+            // Pre-built layout library
+            Column(
+                Modifier.fillMaxWidth().background(StudioPanel, RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("PRE-BUILT LAYOUT LIBRARY", color = Color.White,
+                    fontWeight = FontWeight.Bold)
+                Text("Choose a typing style. It creates a separate saved layout, so your existing layouts stay safe.",
+                    color = Color(0xFFADB5CA), fontSize = 12.sp)
+                val libraryItems = listOf(
+                    Triple("QWERTY", "Classic standard", "The familiar layout used on most phones and computers."),
+                    Triple("AZERTY", "French layout", "A common French-language keyboard arrangement."),
+                    Triple("QWERTZ", "Central European", "A familiar arrangement for German and nearby regions."),
+                    Triple("Dvorak", "Alternative ergonomic", "Rearranges letters to reduce common finger travel."),
+                    Triple("Colemak", "Modern alternative", "Keeps many familiar positions while changing frequent letters."),
+                    Triple("Workman", "Ergonomic alternative", "Another alternative designed around comfortable finger movement."),
+                    Triple("PC Extended", "Computer-style", "Adds a number row above the full QWERTY letter rows."),
+                    Triple("Compact", "Minimal keys", "A compact three-row letter layout."),
+                    Triple("Split", "Split-ready", "A separate profile intended for split keyboard settings.")
+                )
+                libraryItems.forEach { item ->
+                    Row(
+                        Modifier.fillMaxWidth().background(Color(0xFF1D2338), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.first, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(item.second, color = StudioCyan, fontSize = 11.sp)
+                            Text(item.third, color = Color(0xFFADB5CA), fontSize = 10.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val created = LayoutStore.save(context, item.first, item.first)
+                                if (created != null) {
+                                    AdvancedKeyStore.reset(context, created)
+                                    LayoutStore.setActive(context, created.id)
+                                    refresh()
+                                    notice = "${item.first} layout added and activated."
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = StudioPurple),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                        ) { Text("Use") }
+                    }
+                }
+            }
+
             // Editor form
             Column(
                 Modifier.fillMaxWidth().background(StudioPanel, RoundedCornerShape(18.dp))
@@ -147,7 +196,7 @@ fun LayoutStudioScreen(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("QWERTY", "Compact", "Split").forEach { preset ->
+                    listOf("QWERTY", "AZERTY", "QWERTZ", "Dvorak", "Colemak", "Workman", "PC Extended", "Compact", "Split").forEach { preset ->
                         FilterChip(
                             selected = selectedPreset == preset,
                             onClick = { selectedPreset = preset },

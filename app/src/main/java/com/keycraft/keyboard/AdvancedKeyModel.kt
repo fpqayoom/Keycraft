@@ -75,6 +75,12 @@ object AdvancedKeyStore {
 
     private fun defaultFor(layout: SavedKeyboardLayout): EditableKeyboardLayout {
         val rows = when (layout.preset) {
+            "AZERTY" -> listOf("AZERTYUIOP", "QSDFGHJKLM", "WXCVBN")
+            "QWERTZ" -> listOf("QWERTZUIOP", "ASDFGHJKL", "YXCVBNM")
+            "Dvorak" -> listOf("PYFGCRL", "AOEUIDHTNS", "QJKXBMWVZ")
+            "Colemak" -> listOf("QWFPGJLUY", "ARSTDHNEIO", "ZXCVBKM")
+            "Workman" -> listOf("QWDRBJFUP", "ASHTGYNEOI", "ZXMCVKL")
+            "PC Extended" -> listOf("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             "Compact" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             "Split" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             else -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
