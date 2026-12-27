@@ -86,6 +86,12 @@ private fun KeyCraftHome(
     var showBackupRestore by remember { mutableStateOf(false) }
     var showGestureStudio by remember { mutableStateOf(false) }
     var showProductivityStudio by remember { mutableStateOf(false) }
+    var showPcLayoutBuilder by remember { mutableStateOf(false) }
+
+    if (showPcLayoutBuilder) {
+        PcLayoutBuilderScreen(onBack = { showPcLayoutBuilder = false; showLayoutStudio = true })
+        return
+    }
 
     if (showProductivityStudio) {
         TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
@@ -129,7 +135,8 @@ private fun KeyCraftHome(
     if (showLayoutStudio) {
         LayoutStudioScreen(
             onBack = { showLayoutStudio = false },
-            onAdvancedEdit = { showLayoutStudio = false; showAdvancedKeyEditor = true }
+            onAdvancedEdit = { showLayoutStudio = false; showAdvancedKeyEditor = true },
+            onPcBuilder = { showLayoutStudio = false; showPcLayoutBuilder = true }
         )
         return
     }

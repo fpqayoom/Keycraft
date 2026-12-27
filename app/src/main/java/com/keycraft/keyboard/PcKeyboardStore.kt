@@ -7,7 +7,8 @@ data class PcKeyboardConfig(
     val showFunctionRow: Boolean = true,
     val showNavigationCluster: Boolean = true,
     val showNumpad: Boolean = true,
-    val compactLabels: Boolean = true
+    val compactLabels: Boolean = true,
+    val activeMode: String = "FULL"
 )
 
 object PcKeyboardStore {
@@ -19,7 +20,8 @@ object PcKeyboardStore {
             showFunctionRow = p.getBoolean("function_row", true),
             showNavigationCluster = p.getBoolean("navigation", true),
             showNumpad = p.getBoolean("numpad", true),
-            compactLabels = p.getBoolean("compact_labels", true)
+            compactLabels = p.getBoolean("compact_labels", true),
+            activeMode = p.getString("active_mode", "FULL")?.takeIf { it in setOf("FULL", "NUMERIC", "NAVIGATION", "FUNCTION") } ?: "FULL"
         )
     }
     fun save(context: Context, config: PcKeyboardConfig) {
@@ -29,6 +31,7 @@ object PcKeyboardStore {
             .putBoolean("navigation", config.showNavigationCluster)
             .putBoolean("numpad", config.showNumpad)
             .putBoolean("compact_labels", config.compactLabels)
+            .putString("active_mode", config.activeMode)
             .apply()
     }
 }

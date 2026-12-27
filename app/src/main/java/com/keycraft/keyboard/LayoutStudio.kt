@@ -39,7 +39,8 @@ private val StudioCyan = Color(0xFF22D3EE)
 @Composable
 fun LayoutStudioScreen(
     onBack: () -> Unit,
-    onAdvancedEdit: () -> Unit
+    onAdvancedEdit: () -> Unit,
+    onPcBuilder: () -> Unit
 ) {
     val context = LocalContext.current
     var layouts by remember { mutableStateOf(LayoutStore.getLayouts(context)) }
@@ -112,6 +113,19 @@ fun LayoutStudioScreen(
                     fontWeight = FontWeight.Bold)
                 Text("${active.preset} preset • Active",
                     color = Color(0xFFADB5CA), fontSize = 13.sp)
+            }
+
+            Column(
+                Modifier.fillMaxWidth().background(StudioPanel, RoundedCornerShape(18.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("CUSTOM PC LAYOUT BUILDER", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Create your own physical keyboard: add keys, change outputs and widths, rearrange keys and build custom rows.", color = Color(0xFFADB5CA), fontSize = 12.sp)
+                Button(onClick = onPcBuilder, colors = ButtonDefaults.buttonColors(containerColor = StudioPurple)) {
+                    Icon(Icons.Default.Keyboard, null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Open PC Layout Builder")
+                }
             }
 
             // Pre-built layout library
