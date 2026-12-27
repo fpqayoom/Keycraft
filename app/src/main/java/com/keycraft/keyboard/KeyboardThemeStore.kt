@@ -65,26 +65,33 @@ object KeyboardThemeStore {
     }
 
     fun save(context: Context, theme: KeyboardThemeConfig) {
-        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-            .putString("name",theme.name).putInt("background",theme.backgroundColor)
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().also {
+            putTheme(it, theme)
+            it.apply()
+        }
+    }
+
+    private fun putTheme(editor: android.content.SharedPreferences.Editor, theme: KeyboardThemeConfig) {
+        editor.putString("name",theme.name).putInt("background",theme.backgroundColor)
             .putInt("key",theme.keyColor).putInt("accent",theme.accentColor)
             .putInt("text",theme.textColor).putInt("secondary",theme.secondaryTextColor)
             .putInt("border",theme.borderColor).putFloat("radius",theme.cornerRadiusDp.coerceIn(0f,24f))
             .putFloat("spacing",theme.keySpacingDp.coerceIn(0f,12f))
             .putFloat("border_width",theme.borderWidthDp.coerceIn(0f,4f))
             .putBoolean("gradient",theme.gradientEnabled).putInt("gradient_end",theme.gradientEndColor)
-            .putString("background_image",theme.backgroundImageUri).apply()
+            .putString("background_image",theme.backgroundImageUri)
     }
 
     fun applyPreset(context: Context, preset: KeyboardThemeConfig) = save(context,preset)
 
     fun saveToCollection(context: Context, theme: KeyboardThemeConfig) {
+        if (!savedCollectionIsValid(context)) return
         val all=savedThemes(context).filterNot { it.name.equals(theme.name,true) }.toMutableList()
         all.add(0,theme)
         val array=JSONArray()
         all.take(30).forEach { array.put(toJson(it)) }
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-            .putString(COLLECTION,array.toString()).apply()
+            .putString(COLLECTION,array.toString()).commit()
     }
 
     fun savedThemes(context: Context): List<KeyboardThemeConfig> = runCatching {
@@ -94,6 +101,7 @@ object KeyboardThemeStore {
     }.getOrDefault(emptyList())
 
     fun deleteSaved(context: Context, name: String) {
+        if (!savedCollectionIsValid(context)) return
         val array=JSONArray()
         savedThemes(context).filterNot { it.name==name }.forEach { array.put(toJson(it)) }
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(COLLECTION,array.toString()).apply()
@@ -111,17 +119,62 @@ object KeyboardThemeStore {
     }
 
     fun importJson(context: Context, raw: String): KeyboardThemeConfig {
+        require(savedCollectionIsValid(context)) { "Your saved theme collection is damaged. It was left unchanged." }
+        require(raw.length in 2..512_000) { "Theme pack is too large or empty." }
         val root=JSONObject(raw)
-        require(root.optString("format")=="keycraft-theme-pack") { "This is not a KeyCraft theme pack." }
-        val active=fromJson(root.getJSONObject("active")) ?: error("Theme data is invalid.")
-        val imported=root.optJSONArray("themes") ?: JSONArray()
-        for (i in 0 until imported.length()) {
-            val item=imported.optJSONObject(i) ?: continue
-            fromJson(item)?.let { saveToCollection(context,it) }
+        require(root.optString("format")=="keycraft-theme-pack" && root.optInt("version") == 1) {
+            "This KeyCraft theme pack version is not supported."
         }
-        save(context,active)
+        val activeSource=fromJson(root.getJSONObject("active")) ?: error("Theme data is invalid.")
+        val active=activeSource.copy(backgroundImageUri="")
+        val imported=root.optJSONArray("themes") ?: JSONArray()
+        require(imported.length() <= 30) { "Theme pack contains too many saved themes." }
+
+        val validated=mutableListOf<KeyboardThemeConfig>()
+        for (i in 0 until imported.length()) {
+            val item=imported.optJSONObject(i) ?: error("Theme entry is invalid.")
+            val theme=fromJson(item) ?: error("Theme entry is invalid.")
+            require(theme.name.isNotBlank()) { "Theme name is missing." }
+            validated.add(theme.copy(backgroundImageUri=""))
+        }
+
+        val collection=savedThemes(context).toMutableList()
+        val usedNames=collection.map { it.name.lowercase() }.toMutableSet()
+        for (source in validated) {
+            if (collection.size >= 30) break
+            val base=source.name.trim().take(40)
+            var name=base
+            var suffix=1
+            while (name.lowercase() in usedNames) {
+                val tag=if (suffix == 1) " (Imported)" else " (Imported $suffix)"
+                name=base.take((40-tag.length).coerceAtLeast(1))+tag
+                suffix++
+            }
+            usedNames.add(name.lowercase())
+            collection.add(source.copy(name=name))
+        }
+        val array=JSONArray()
+        collection.take(30).forEach { array.put(toJson(it)) }
+        val editor=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+            .putString(COLLECTION,array.toString())
+        putTheme(editor,active)
+        require(editor.commit()) { "Could not save the imported theme pack." }
         return active
     }
+
+    private fun savedCollectionIsValid(context: Context): Boolean = runCatching {
+        val raw=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            .getString(COLLECTION,"[]") ?: "[]"
+        val array=JSONArray(raw)
+        if (array.length() > 30) return false
+        val names=mutableSetOf<String>()
+        for (i in 0 until array.length()) {
+            val item=array.optJSONObject(i) ?: return false
+            val theme=fromJson(item) ?: return false
+            if (theme.name.isBlank() || !names.add(theme.name.lowercase())) return false
+        }
+        true
+    }.getOrDefault(false)
 
     private fun toJson(t: KeyboardThemeConfig)=JSONObject().apply {
         put("name",t.name); put("background",t.backgroundColor); put("key",t.keyColor)
