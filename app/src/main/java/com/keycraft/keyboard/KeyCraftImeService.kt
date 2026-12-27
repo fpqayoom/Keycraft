@@ -411,27 +411,34 @@ class KeyCraftImeService : InputMethodService() {
 
     private fun applyFloatingWindow() {
         val config = FloatingKeyboardStore.load(this)
-        val dialog = getWindow()
-        val win = dialog?.window ?: return
-        val density = resources.displayMetrics.density
+        val win = getWindow()?.window ?: return
         val metrics = resources.displayMetrics
+        val density = metrics.density
         val width = if (config.enabled) {
-            (metrics.widthPixels * config.widthPercent / 100f).toInt()
+            (metrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(1)
         } else metrics.widthPixels
-        val height = (if (config.enabled) 310f * config.heightPercent / 100f else 270f) * density
+        val height = (FloatingKeyboardStore.keyboardHeightDp(this, config.enabled) * density)
+            .toInt().coerceAtLeast(1)
+        val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
+        val safeX = if (config.enabled) config.x.coerceIn(0, maxX) else 0
+        val safeY = if (config.enabled) config.y.coerceIn(0, maxY) else 0
+        if (config.enabled && (safeX != config.x || safeY != config.y)) {
+            FloatingKeyboardStore.save(this, config.copy(x = safeX, y = safeY))
+        }
         val params = win.attributes
         if (config.enabled) {
             params.gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            params.x = config.x
-            params.y = config.y
+            params.x = safeX
+            params.y = safeY
             win.attributes = params
-            win.setLayout(width, height.toInt())
+            win.setLayout(width, height)
         } else {
             params.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
             params.x = 0
             params.y = 0
             win.attributes = params
-            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, height.toInt())
+            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, height)
         }
         keyboardView?.setFloatingMode(config.enabled)
     }
@@ -439,10 +446,12 @@ class KeyCraftImeService : InputMethodService() {
     private fun moveFloatingWindow(dx: Float, dy: Float) {
         val config = FloatingKeyboardStore.load(this)
         if (!config.enabled) return
-        val density = resources.displayMetrics.density
-        val maxX = (resources.displayMetrics.widthPixels -
-            resources.displayMetrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(0)
-        val maxY = (resources.displayMetrics.heightPixels - 310f * config.heightPercent / 100f * density).toInt().coerceAtLeast(0)
+        val metrics = resources.displayMetrics
+        val density = metrics.density
+        val width = (metrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(1)
+        val height = (FloatingKeyboardStore.keyboardHeightDp(this, true) * density).toInt().coerceAtLeast(1)
+        val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
         val next = config.copy(
             x = (config.x + dx.toInt()).coerceIn(0, maxX),
             y = (config.y + dy.toInt()).coerceIn(0, maxY)

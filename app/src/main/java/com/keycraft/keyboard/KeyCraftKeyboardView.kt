@@ -539,15 +539,8 @@ class KeyCraftKeyboardView(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         activePreset = LayoutStore.getActive(context).preset
         val pcMode = if (activePreset == "PC Full") PcKeyboardStore.load(context).activeMode else "FULL"
-        val desiredHeight = (resources.displayMetrics.density * when {
-            activePreset == "PC Full" && pcMode != "FULL" -> if (resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels) 285 else 340
-            activePreset == "PC Full" -> {
-                val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
-                if (landscape) 390 else if (floatingMode) 540 else 520
-            }
-            floatingMode -> 310
-            else -> 270
-        }).toInt()
+        val desiredHeight = (FloatingKeyboardStore.keyboardHeightDp(context, floatingMode) *
+            resources.displayMetrics.density).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
