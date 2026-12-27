@@ -148,12 +148,14 @@ fun LayoutStudioScreen(
                         }
                         Button(
                             onClick = {
-                                val created = LayoutStore.save(context, item.first, item.first)
+                                val existing = LayoutStore.getLayouts(context)
+                                    .firstOrNull { it.preset == item.first }
+                                val created = existing ?: LayoutStore.save(context, item.first, item.first)
                                 if (created != null) {
-                                    AdvancedKeyStore.reset(context, created)
+                                    if (existing == null) AdvancedKeyStore.reset(context, created)
                                     LayoutStore.setActive(context, created.id)
                                     refresh()
-                                    notice = "${item.first} layout added and activated."
+                                    notice = "${item.first} layout activated."
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = StudioPurple),
