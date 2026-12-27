@@ -176,29 +176,43 @@ class KeyCraftKeyboardView(
      */
     private fun performDirectionalAction(action: String) {
         when (action) {
+            "@space" -> sendCharacter(" ")
+            "@backspace" -> { playKeyFeedback(); dispatch(KeyboardAction.Backspace) }
+            "@enter" -> { playKeyFeedback(); dispatch(KeyboardAction.Enter) }
+            "@tab" -> { playKeyFeedback(); dispatch(KeyboardAction.Tab) }
+            "@shift" -> { playKeyFeedback(); shifted = !shifted; invalidate() }
+            "@symbols" -> { playKeyFeedback(); symbols = !symbols; invalidate() }
+            "@switch_layout", "@switch_language" -> { playKeyFeedback(); dispatch(KeyboardAction.SwitchLayout); invalidate() }
+            "@select_all" -> { playKeyFeedback(); dispatch(KeyboardAction.SelectAll) }
+            "@copy" -> { playKeyFeedback(); dispatch(KeyboardAction.Copy) }
+            "@cut" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.cut)) }
+            "@paste" -> { playKeyFeedback(); dispatch(KeyboardAction.Paste) }
             "@delete" -> { playKeyFeedback(); dispatch(KeyboardAction.PhysicalKey(android.view.KeyEvent.KEYCODE_FORWARD_DEL)) }
             "@escape" -> { playKeyFeedback(); dispatch(KeyboardAction.PhysicalKey(android.view.KeyEvent.KEYCODE_ESCAPE)) }
             "@undo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.undo)) }
             "@redo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.redo)) }
             "@clipboard" -> { playKeyFeedback(); dispatch(KeyboardAction.OpenClipboard) }
-            "@switch_language" -> { playKeyFeedback(); dispatch(KeyboardAction.SwitchLayout) }
             "ctrl" -> { ctrlLatched = !ctrlLatched; invalidate() }
             "alt" -> { altLatched = !altLatched; invalidate() }
             "meta" -> { metaLatched = !metaLatched; invalidate() }
-            else -> if (action.startsWith("pc:")) {
-                val code = physicalKeyCode(action.removePrefix("pc:"))
-                if (code != 0) {
-                    val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
-                        (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
-                        (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
-                        (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
-                    playKeyFeedback()
-                    dispatch(KeyboardAction.PhysicalKey(code, meta))
+            else -> when {
+                action.startsWith("pc:") -> {
+                    val code = physicalKeyCode(action.removePrefix("pc:"))
+                    if (code != 0) {
+                        val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                            (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                            (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                            (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                        playKeyFeedback()
+                        dispatch(KeyboardAction.PhysicalKey(code, meta))
+                    }
                 }
-            } else if (action.startsWith("pcmode:")) {
-                PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = action.removePrefix("pcmode:")))
-                invalidate()
-            } else sendCharacter(if (shifted) action.uppercase() else action)
+                action.startsWith("pcmode:") -> {
+                    PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = action.removePrefix("pcmode:")))
+                    invalidate()
+                }
+                else -> sendCharacter(if (shifted) action.uppercase() else action)
+            }
         }
     }
 
