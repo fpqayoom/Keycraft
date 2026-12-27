@@ -162,9 +162,9 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = {
                     val current = ensureLayout()
                     val rows = current.defaultLayer()?.rows.orEmpty()
-                    changeRows { listOf(emptyList()) + it }
+                    changeRows { listOf(emptyList<UnifiedKey>()) + it }
                 }, modifier = Modifier.weight(1f)) { Text("+ Add row at top") }
-                OutlinedButton(onClick = { changeRows { it + listOf(emptyList()) } }, modifier = Modifier.weight(1f)) { Text("+ Add row at bottom") }
+                OutlinedButton(onClick = { changeRows { it + listOf(emptyList<UnifiedKey>()) } }, modifier = Modifier.weight(1f)) { Text("+ Add row at bottom") }
             }
 
             val activeLayout = layout ?: ensureLayout()
