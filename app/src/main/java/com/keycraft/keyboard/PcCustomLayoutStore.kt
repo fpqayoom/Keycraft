@@ -77,6 +77,41 @@ object PcCustomLayoutStore {
         return true
     }
 
+    fun exportJson(layout: PcCustomLayout): String {
+        val profiles = JSONArray(encode(listOf(layout)))
+        return JSONObject().put("format", "KEYCRAFT_PC_LAYOUT").put("version", 1)
+            .put("profiles", profiles).toString(2)
+    }
+
+    fun exportAllJson(context: Context): String {
+        return JSONObject().put("format", "KEYCRAFT_PC_LAYOUT").put("version", 1)
+            .put("profiles", JSONArray(encode(all(context)))).toString(2)
+    }
+
+    fun importJson(context: Context, raw: String): Int {
+        return try {
+            if (raw.length > 512_000) return 0
+            val root = JSONObject(raw)
+            if (root.optString("format") != "KEYCRAFT_PC_LAYOUT" || root.optInt("version") != 1) return 0
+            val array = root.optJSONArray("profiles") ?: return 0
+            if (array.length() !in 1..30) return 0
+            val imported = decode(array.toString()).take(30)
+            if (imported.isEmpty()) return 0
+            val current = all(context).toMutableList()
+            var count = 0
+            imported.forEach { profile ->
+                if (current.size < 30) {
+                    val baseName = profile.name.trim().take(24)
+                    val uniqueName = if (current.any { it.name.equals(baseName, true) }) "$baseName (Imported)" else baseName
+                    current.add(profile.copy(id = UUID.randomUUID().toString(), name = uniqueName))
+                    count++
+                }
+            }
+            if (count > 0) prefs(context).edit().putString(DATA, encode(current)).apply()
+            count
+        } catch (_: Exception) { 0 }
+    }
+
     private fun encode(layouts: List<PcCustomLayout>): String {
         val array = JSONArray()
         layouts.forEach { layout ->

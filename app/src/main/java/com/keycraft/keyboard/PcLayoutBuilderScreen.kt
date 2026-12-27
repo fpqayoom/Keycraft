@@ -1,11 +1,16 @@
 package com.keycraft.keyboard
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -84,8 +89,41 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
     var keyWeight by remember { mutableFloatStateOf(1f) }
     var dialog by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var importText by remember { mutableStateOf("") }
+    var showImport by remember { mutableStateOf(false) }
+    var draggedKey by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
 
     fun refresh() { profiles = PcCustomLayoutStore.all(context) }
+    fun shareLayout(layout: PcCustomLayout) {
+        val json = PcCustomLayoutStore.exportJson(layout)
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("KeyCraft PC layout", json))
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_SUBJECT, "KeyCraft layout: ${layout.name}")
+            putExtra(Intent.EXTRA_TEXT, json)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share KeyCraft layout"))
+    }
+    fun moveDraggedKey(fromRow: Int, fromCol: Int, dx: Float, dy: Float) {
+        val source = rows.getOrNull(fromRow)?.getOrNull(fromCol) ?: return
+        val rowStep = with(density) { 88.dp.toPx() }
+        val keyStep = with(density) { 48.dp.toPx() }
+        val targetRow = (fromRow + (dy / rowStep).toInt()).coerceIn(rows.indices)
+        val next = rows.map { it.toMutableList() }.toMutableList()
+        next[fromRow].removeAt(fromCol)
+        if (next[fromRow].isEmpty() && next.size > 1) next.removeAt(fromRow)
+        val adjustedTarget = if (targetRow > fromRow && next.size < rows.size) targetRow - 1 else targetRow
+        val safeTarget = adjustedTarget.coerceIn(next.indices)
+        val insertAt = if (safeTarget == fromRow) {
+            (fromCol + (dx / keyStep).toInt()).coerceIn(0, next[safeTarget].size)
+        } else {
+            (dx / keyStep).toInt().coerceIn(0, next[safeTarget].size)
+        }
+        next[safeTarget].add(insertAt, source)
+        rows = next.map { it.toList() }
+    }
     fun activatePcPreset() {
         val pcLayout = LayoutStore.getLayouts(context).firstOrNull { it.preset == "PC Full" }
             ?: LayoutStore.save(context, "PC Full", "PC Full")
@@ -146,8 +184,19 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                     }
                 }
                 OutlinedTextField(value = name, onValueChange = { name = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Layout name") })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { importText = ""; showImport = true }, modifier = Modifier.weight(1f)) {
+                        Text("Import profile")
+                    }
+                    OutlinedButton(onClick = {
+                        val export = PcCustomLayoutStore.exportAllJson(context)
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("KeyCraft PC layouts", export))
+                        notice = "All saved PC profiles copied as JSON. Paste or share the backup."
+                    }, modifier = Modifier.weight(1f)) { Text("Export all") }
+                }
                 Text("EDIT KEYBOARD ROWS", color = PcStudioCyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text("Tap a key to edit its label, output and width. Use arrows to reorder keys. Add or remove rows to shape your keyboard.", color = Color(0xFFADB5CA), fontSize = 12.sp)
+                Text("Tap a key to edit it. Long-press and drag keys to reorder or move them between rows. Use arrows for precise moves.", color = Color(0xFFADB5CA), fontSize = 12.sp)
                 rows.forEachIndexed { rowIndex, row ->
                     Column(Modifier.fillMaxWidth().background(Color(0xFF0D1120), RoundedCornerShape(10.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,7 +222,28 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             row.forEachIndexed { colIndex, key ->
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Surface(onClick = { openKey(rowIndex, colIndex) }, color = Color(0xFF252B43), shape = RoundedCornerShape(6.dp)) {
+                                    Surface(
+                                        onClick = { openKey(rowIndex, colIndex) },
+                                        modifier = Modifier.pointerInput(rowIndex, colIndex, rows) {
+                                            var dragX = 0f
+                                            var dragY = 0f
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { draggedKey = rowIndex to colIndex; dragX = 0f; dragY = 0f },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragX += amount.x
+                                                    dragY += amount.y
+                                                },
+                                                onDragEnd = {
+                                                    moveDraggedKey(rowIndex, colIndex, dragX, dragY)
+                                                    draggedKey = null
+                                                },
+                                                onDragCancel = { draggedKey = null }
+                                            )
+                                        },
+                                        color = if (draggedKey == (rowIndex to colIndex)) PcStudioAccent else Color(0xFF252B43),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
                                         Box(Modifier.width((key.weight * 42).dp).height(38.dp), contentAlignment = Alignment.Center) {
                                             Text(key.label, color = Color.White, fontSize = 10.sp, maxLines = 1)
                                         }
@@ -224,6 +294,7 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                             Text(profile.name, color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("${profile.rows.size} rows • ${profile.rows.sumOf { it.size }} keys", color = Color(0xFFADB5CA), fontSize = 11.sp)
                         }
+                        TextButton(onClick = { shareLayout(profile) }) { Text("Share") }
                         TextButton(onClick = {
                             name = profile.name
                             editingId = profile.id
@@ -246,6 +317,33 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                 Text("Letters and symbols: enter the character itself (A → a). Special outputs: ctrl, shift, alt, meta, space, enter, backspace. Physical keys: pc:F1, pc:TAB, pc:HOME, pc:DPAD_LEFT, pc:NUM7, pc:NUM_ADD.", color = Color(0xFFADB5CA), fontSize = 11.sp)
             }
         }
+    }
+
+    if (showImport) {
+        AlertDialog(
+            onDismissRequest = { showImport = false },
+            title = { Text("Import shared PC layout") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Paste a KeyCraft PC layout JSON profile or backup.")
+                    OutlinedTextField(
+                        value = importText, onValueChange = { importText = it },
+                        modifier = Modifier.fillMaxWidth(), minLines = 5, maxLines = 9,
+                        placeholder = { Text("Paste JSON here") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val count = PcCustomLayoutStore.importJson(context, importText)
+                    showImport = false
+                    refresh()
+                    notice = if (count > 0) "$count profile(s) imported. Open Edit to customize or Use to activate."
+                    else "Import failed. Check that this is a valid KeyCraft PC layout JSON file."
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { showImport = false }) { Text("Cancel") } }
+        )
     }
 
     if (dialog) {
