@@ -34,6 +34,10 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
     var shortcut by remember { mutableStateOf(";omw") }
     var replacement by remember { mutableStateOf("On my way!") }
     var action by remember { mutableStateOf(ExpansionAction.TEXT) }
+    var category by remember { mutableStateOf("General") }
+    var favorite by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("All") }
     var message by remember { mutableStateOf("") }
     var exportText by remember { mutableStateOf("") }
     var showExport by remember { mutableStateOf(false) }
@@ -46,6 +50,8 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
         shortcut = ";omw"
         replacement = "On my way!"
         action = ExpansionAction.TEXT
+        category = "General"
+        favorite = false
         showEditor = true
     }
     fun openEdit(entry: TextExpansion) {
@@ -53,22 +59,46 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
         shortcut = entry.shortcut
         replacement = entry.replacement
         action = entry.action
+        category = entry.category
+        favorite = entry.favorite
         showEditor = true
     }
+
+    val categories = listOf("All") + entries.map { it.category }.distinct().sorted()
+    val filteredEntries = entries.filter { entry ->
+        val matchesSearch = search.isBlank() ||
+            entry.shortcut.contains(search, ignoreCase = true) ||
+            entry.replacement.contains(search, ignoreCase = true) ||
+            entry.category.contains(search, ignoreCase = true)
+        val matchesFilter = when (filter) {
+            "Favorites" -> entry.favorite
+            "Enabled" -> entry.enabled
+            "Disabled" -> !entry.enabled
+            else -> true
+        }
+        val selectedCategory = categories.firstOrNull { it == filter }
+        matchesSearch && matchesFilter && (filter == "All" || selectedCategory == null || entry.category == filter)
+    }.sortedWith(compareByDescending<TextExpansion> { it.favorite }.thenBy { it.shortcut })
 
     if (showEditor) {
         AlertDialog(
             onDismissRequest = { showEditor = false },
             title = { Text(if (editing == null) "New shortcut" else "Edit shortcut") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(
                         value = shortcut,
                         onValueChange = { shortcut = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == ';' || ch == '_' }.take(22) },
                         label = { Text("Shortcut (starts with ;)") },
                         singleLine = true
                     )
-                    Text("Example: ;omw", color = ExpansionCyan, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { category = it.take(24) },
+                        label = { Text("Category (e.g. Work, Personal)") },
+                        singleLine = true
+                    )
+                    Text("Template tokens: {date}, {time}, {datetime}, {clipboard}", color = ExpansionCyan, fontSize = 10.sp)
                     Text("Action", fontWeight = FontWeight.SemiBold)
                     ExpansionAction.values().forEach { option ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -80,10 +110,14 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
                         OutlinedTextField(
                             value = replacement,
                             onValueChange = { replacement = it.take(4000) },
-                            label = { Text("Expanded text") },
+                            label = { Text("Expanded text / template") },
                             minLines = 3,
                             maxLines = 6
                         )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = favorite, onCheckedChange = { favorite = it })
+                        Text("Add to favorites")
                     }
                 }
             },
@@ -93,13 +127,15 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
                         id = editing?.id ?: java.util.UUID.randomUUID().toString(),
                         shortcut = shortcut,
                         replacement = replacement,
-                        action = action
+                        action = action,
+                        category = category,
+                        favorite = favorite
                     )
                     if (TextExpansionStore.save(context, entry)) {
                         showEditor = false
                         refresh()
                         message = "Shortcut saved. Type it followed by a space to trigger it."
-                    } else message = "Use a unique shortcut like ;omw and enter replacement text."
+                    } else message = "Use a shortcut like ;omw and enter replacement text."
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showEditor = false }) { Text("Cancel") } }
@@ -112,7 +148,7 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
             title = { Text("Export shortcuts") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Copy this JSON to keep a backup of your shortcuts.", fontSize = 12.sp)
+                    Text("Copy this JSON backup. It includes categories and favorites.", fontSize = 12.sp)
                     OutlinedTextField(value = exportText, onValueChange = {}, readOnly = true, minLines = 5)
                     TextButton(onClick = {
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -153,7 +189,7 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = ExpansionNight) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
@@ -161,7 +197,7 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text("PRODUCTIVITY STUDIO", color = Color.White, fontSize = 17.sp)
-                    Text("Text expansion and macros", color = ExpansionCyan, fontSize = 11.sp)
+                    Text("Smart shortcuts, templates & macros", color = ExpansionCyan, fontSize = 11.sp)
                 }
                 IconButton(onClick = { openNew() }) {
                     Icon(Icons.Default.Add, "Add shortcut", tint = ExpansionCyan)
@@ -169,12 +205,12 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
             }
 
             Row(
-                Modifier.fillMaxWidth().background(ExpansionPanel, RoundedCornerShape(15.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().background(ExpansionPanel, RoundedCornerShape(15.dp)).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Text expansion", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Automatically replace shortcuts when you type a space or punctuation.",
+                    Text("Replace shortcuts when you type a space or punctuation.",
                         color = Color(0xFF9DA8C2), fontSize = 11.sp)
                 }
                 Switch(checked = enabled, onCheckedChange = {
@@ -192,23 +228,58 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
                     modifier = Modifier.weight(1f)) { Text("Import") }
             }
 
-            Text("SHORTCUTS  •  ${entries.size}/200", color = ExpansionCyan, fontSize = 11.sp)
-            if (entries.isEmpty()) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Search shortcuts, text or category") },
+                singleLine = true
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("All", "Favorites", "Enabled", "Disabled").forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { filter = option },
+                        label = { Text(option, fontSize = 10.sp) }
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                categories.filter { it != "All" }.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { filter = if (filter == option) "All" else option },
+                        label = { Text(option, fontSize = 10.sp) }
+                    )
+                }
+            }
+
+            Text("SHOWING ${filteredEntries.size} / ${entries.size} SHORTCUTS",
+                color = ExpansionCyan, fontSize = 10.sp)
+            if (filteredEntries.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("No shortcuts yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (entries.isEmpty()) "No shortcuts yet" else "No matching shortcuts",
+                            color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text("Create ;omw → On my way!", color = Color(0xFF9DA8C2), fontSize = 12.sp)
                     }
                 }
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(entries, key = { it.id }) { entry ->
+                    items(filteredEntries, key = { it.id }) { entry ->
                         Row(
-                            Modifier.fillMaxWidth().background(ExpansionPanel, RoundedCornerShape(14.dp)).padding(12.dp),
+                            Modifier.fillMaxWidth().background(ExpansionPanel, RoundedCornerShape(14.dp)).padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(entry.shortcut, color = ExpansionCyan, fontWeight = FontWeight.Bold)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(entry.shortcut, color = ExpansionCyan, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(entry.category, color = Color(0xFF9DA8C2), fontSize = 9.sp)
+                                    if (entry.favorite) Text("★", color = Color(0xFFFBBF24), modifier = Modifier.padding(start = 5.dp))
+                                }
                                 Text(
                                     if (entry.action == ExpansionAction.TEXT) entry.replacement else entry.action.title,
                                     color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -217,22 +288,30 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
                                 Text(if (entry.enabled) "Enabled" else "Disabled",
                                     color = Color(0xFF9DA8C2), fontSize = 10.sp)
                             }
-                            Switch(checked = entry.enabled, onCheckedChange = {
-                                TextExpansionStore.toggle(context, entry.id)
-                                refresh()
-                            })
-                            TextButton(onClick = { openEdit(entry) }) { Text("Edit") }
-                            IconButton(onClick = {
-                                TextExpansionStore.delete(context, entry.id)
-                                refresh()
-                            }) { Icon(Icons.Default.Delete, "Delete shortcut", tint = Color(0xFFFCA5A5)) }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = {
+                                    TextExpansionStore.toggleFavorite(context, entry.id)
+                                    refresh()
+                                }) { Text(if (entry.favorite) "★" else "☆", color = Color(0xFFFBBF24)) }
+                                Switch(checked = entry.enabled, onCheckedChange = {
+                                    TextExpansionStore.toggle(context, entry.id)
+                                    refresh()
+                                })
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = { openEdit(entry) }) { Text("Edit") }
+                                IconButton(onClick = {
+                                    TextExpansionStore.delete(context, entry.id)
+                                    refresh()
+                                }) { Icon(Icons.Default.Delete, "Delete shortcut", tint = Color(0xFFFCA5A5)) }
+                            }
                         }
                     }
                 }
             }
 
             if (message.isNotBlank()) Text(message, color = ExpansionCyan, fontSize = 11.sp)
-            Text("Shortcuts are stored locally on your device. Use a unique prefix such as ; to avoid accidental replacements.",
+            Text("Templates: {date}, {time}, {datetime}, {clipboard}. Clipboard is read only and only inserted when you add its token.",
                 color = Color(0xFF929DB8), fontSize = 10.sp)
         }
     }

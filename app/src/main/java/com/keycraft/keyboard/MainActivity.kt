@@ -81,7 +81,8 @@ private fun KeyCraftHome(
     var showSmartTyping by remember { mutableStateOf(false) }
     var showClipboardManager by remember { mutableStateOf(false) }
     var showBackupRestore by remember { mutableStateOf(false) }
-    var showGestureStudio by remember { mutableStateOf(false) }\n    var showProductivityStudio by remember { mutableStateOf(false) }
+    var showGestureStudio by remember { mutableStateOf(false) }
+    var showProductivityStudio by remember { mutableStateOf(false) }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })

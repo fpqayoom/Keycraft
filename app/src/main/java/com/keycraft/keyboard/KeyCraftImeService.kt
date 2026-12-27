@@ -207,8 +207,9 @@ class KeyCraftImeService : InputMethodService() {
                 undoCorrected = null
                 when (expansion.action) {
                     ExpansionAction.TEXT -> {
-                        connection.commitText(expansion.replacement, 1)
-                        lastCommittedWord = expansion.replacement
+                        val expandedText = TextExpansionStore.expandTemplate(this, expansion.replacement)
+                        connection.commitText(expandedText, 1)
+                        lastCommittedWord = expandedText
                     }
                     ExpansionAction.SELECT_ALL -> connection.performContextMenuAction(android.R.id.selectAll)
                     ExpansionAction.COPY -> connection.performContextMenuAction(android.R.id.copy)

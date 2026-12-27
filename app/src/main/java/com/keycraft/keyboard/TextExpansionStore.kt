@@ -3,6 +3,9 @@ package com.keycraft.keyboard
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 enum class ExpansionAction(val title: String) {
@@ -23,7 +26,9 @@ data class TextExpansion(
     val shortcut: String,
     val replacement: String,
     val action: ExpansionAction = ExpansionAction.TEXT,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val category: String = "General",
+    val favorite: Boolean = false
 )
 
 object TextExpansionStore {
@@ -56,7 +61,9 @@ object TextExpansionStore {
                     shortcut = shortcut,
                     replacement = item.optString("replacement").take(MAX_OUTPUT),
                     action = ExpansionAction.from(item.optString("action")),
-                    enabled = item.optBoolean("enabled", true)
+                    enabled = item.optBoolean("enabled", true),
+                    category = item.optString("category", "General").trim().take(24).ifBlank { "General" },
+                    favorite = item.optBoolean("favorite", false)
                 )
             }.take(MAX_ENTRIES)
         }.getOrDefault(emptyList())
@@ -72,11 +79,12 @@ object TextExpansionStore {
     fun save(context: Context, entry: TextExpansion): Boolean {
         val shortcut = entry.shortcut.trim().lowercase()
         val replacement = entry.replacement.take(MAX_OUTPUT)
+        val category = entry.category.trim().take(24).ifBlank { "General" }
         if (!isValidShortcut(shortcut)) return false
         if (entry.action == ExpansionAction.TEXT && replacement.isBlank()) return false
         val current = entries(context).toMutableList()
         val existingIndex = current.indexOfFirst { it.id == entry.id || it.shortcut == shortcut }
-        val clean = entry.copy(shortcut = shortcut, replacement = replacement)
+        val clean = entry.copy(shortcut = shortcut, replacement = replacement, category = category)
         if (existingIndex >= 0) current[existingIndex] = clean
         else if (current.size < MAX_ENTRIES) current.add(0, clean)
         else return false
@@ -90,8 +98,34 @@ object TextExpansionStore {
         })
     }
 
+    fun toggleFavorite(context: Context, id: String) {
+        persist(context, entries(context).map {
+            if (it.id == id) it.copy(favorite = !it.favorite) else it
+        })
+    }
+
     fun delete(context: Context, id: String) {
         persist(context, entries(context).filterNot { it.id == id })
+    }
+
+    fun expandTemplate(context: Context, template: String): String {
+        val now = Date()
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(now)
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        val dateTime = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(now)
+        var result = template
+            .replace("{date}", date)
+            .replace("{time}", time)
+            .replace("{datetime}", dateTime)
+        if (result.contains("{clipboard}")) {
+            val clipboard = runCatching {
+                val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                if (manager.hasPrimaryClip()) manager.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                else ""
+            }.getOrDefault("")
+            result = result.replace("{clipboard}", clipboard.take(MAX_OUTPUT))
+        }
+        return result.take(MAX_OUTPUT)
     }
 
     fun exportJson(context: Context): String {
@@ -104,11 +138,13 @@ object TextExpansionStore {
                     .put("replacement", entry.replacement)
                     .put("action", entry.action.name)
                     .put("enabled", entry.enabled)
+                    .put("category", entry.category)
+                    .put("favorite", entry.favorite)
             )
         }
         return JSONObject()
             .put("format", "KEYCRAFT_EXPANSIONS")
-            .put("version", 1)
+            .put("version", 2)
             .put("enabled", isEnabled(context))
             .put("entries", array)
             .toString(2)
@@ -118,7 +154,7 @@ object TextExpansionStore {
         return runCatching {
             val root = JSONObject(raw)
             if (root.optString("format") != "KEYCRAFT_EXPANSIONS" ||
-                root.optInt("version") != 1) return 0
+                root.optInt("version") !in 1..2) return 0
             val source = root.optJSONArray("entries") ?: return 0
             val imported = mutableListOf<TextExpansion>()
             for (index in 0 until source.length()) {
@@ -134,11 +170,14 @@ object TextExpansionStore {
                         shortcut = shortcut,
                         replacement = replacement,
                         action = action,
-                        enabled = item.optBoolean("enabled", true)
+                        enabled = item.optBoolean("enabled", true),
+                        category = item.optString("category", "General").take(24).ifBlank { "General" },
+                        favorite = item.optBoolean("favorite", false)
                     )
                 )
             }
-            val merged = (entries(context) + imported)
+            val existing = entries(context)
+            val merged = (imported + existing)
                 .distinctBy { it.shortcut }
                 .take(MAX_ENTRIES)
             persist(context, merged)
@@ -160,6 +199,8 @@ object TextExpansionStore {
                     .put("replacement", entry.replacement)
                     .put("action", entry.action.name)
                     .put("enabled", entry.enabled)
+                    .put("category", entry.category)
+                    .put("favorite", entry.favorite)
             )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
