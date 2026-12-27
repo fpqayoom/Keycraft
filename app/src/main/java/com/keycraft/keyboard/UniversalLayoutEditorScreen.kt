@@ -198,7 +198,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                             row.forEach { key ->
                                 val selected = selectedKeyId == key.id
                                 Surface(
-                                    modifier = Modifier.width((64 * key.widthWeight).dp).height((48 * key.heightWeight).dp)
+                                    modifier = Modifier.width((88 * key.widthWeight).dp).height((94 * key.heightWeight).dp)
                                         .onGloballyPositioned { keyBounds[key.id] = it.boundsInRoot() }
                                         .graphicsLayer { translationX = if (draggingKeyId == key.id) dragDelta.x else 0f; translationY = if (draggingKeyId == key.id) dragDelta.y else 0f }
                                         .pointerInput(key.id, rowIndex) {
