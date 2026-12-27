@@ -41,6 +41,7 @@ object PcCustomLayoutStore {
     }
 
     fun save(context: Context, layout: PcCustomLayout): PcCustomLayout? {
+        if (!storedDataIsValid(context)) return null
         val name = layout.name.trim().take(32)
         if (name.isBlank() || layout.rows.isEmpty() || layout.rows.size > 14) return null
         if (layout.rows.any { it.isEmpty() || it.size > 18 }) return null
@@ -68,6 +69,7 @@ object PcCustomLayoutStore {
     }
 
     fun delete(context: Context, id: String): Boolean {
+        if (!storedDataIsValid(context)) return false
         val current = all(context)
         val next = current.filterNot { it.id == id }
         if (next.size == current.size) return false
@@ -89,6 +91,7 @@ object PcCustomLayoutStore {
     }
 
     fun importJson(context: Context, raw: String): Int {
+        if (!storedDataIsValid(context)) return 0
         return try {
             if (raw.length !in 2..512_000) return 0
             val root = JSONObject(raw)
@@ -152,6 +155,34 @@ object PcCustomLayoutStore {
         }
         return result
     }
+
+    private fun storedDataIsValid(context: Context): Boolean = runCatching {
+        val raw = prefs(context).getString(DATA, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        if (array.length() > 30) return false
+        val ids = mutableSetOf<String>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: return false
+            val id = item.optString("id")
+            val name = item.optString("name").trim()
+            val rows = item.optJSONArray("rows") ?: return false
+            if (id.isBlank() || !ids.add(id) || name.isBlank() || name.length > 32 ||
+                rows.length() !in 1..14) return false
+            for (r in 0 until rows.length()) {
+                val keys = rows.optJSONArray(r) ?: return false
+                if (keys.length() !in 1..18) return false
+                for (k in 0 until keys.length()) {
+                    val key = keys.optJSONObject(k) ?: return false
+                    val label = key.optString("label").trim()
+                    val output = key.optString("output").trim()
+                    val weight = key.optDouble("weight", 1.0)
+                    if (label.isBlank() || label.length > 8 || output.isBlank() ||
+                        output.length > 40 || !weight.isFinite()) return false
+                }
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     private fun encode(layouts: List<PcCustomLayout>): String {
         val array = JSONArray()
