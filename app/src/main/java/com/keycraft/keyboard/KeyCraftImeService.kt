@@ -14,6 +14,7 @@ class KeyCraftImeService : InputMethodService() {
     private var undoOriginal: String? = null
     private var undoCorrected: String? = null
     private var clipboardPickerOpen = false
+    private var inputSessionActive = false
     private var clipboardManager: ClipboardManager? = null
     // The keyboard Copy command must not turn its own copied selection into a paste.
     private var suppressedClipboardText: String? = null
@@ -46,7 +47,7 @@ class KeyCraftImeService : InputMethodService() {
         // Clipboard monitoring is scoped to an active, non-sensitive editor.
         // Never collect general device clipboard changes while the IME is idle.
         val connection = currentInputConnection ?: return
-        if (currentInputEditorInfo == null || isSensitiveEditor()) return
+        if (!inputSessionActive || !isInputViewShown() || currentInputEditorInfo == null || isSensitiveEditor()) return
         val clip = clipboardManager?.primaryClip ?: return
         if (clip.itemCount <= 0) return
         val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString() }.getOrNull() ?: return
@@ -91,6 +92,14 @@ class KeyCraftImeService : InputMethodService() {
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
         clipboardManager = null
         super.onDestroy()
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        inputSessionActive = true
+        composingWord = ""
+        previousWords = ""
+        clipboardPickerOpen = false
     }
 
     override fun onCreateInputView(): View {
@@ -230,7 +239,7 @@ class KeyCraftImeService : InputMethodService() {
                     }
                     ExpansionAction.COPY -> connection.performContextMenuAction(android.R.id.copy)
                     ExpansionAction.PASTE -> connection.performContextMenuAction(android.R.id.paste)
-                    ExpansionAction.TAB -> connection.commitText("\\t", 1)
+                    ExpansionAction.TAB -> connection.commitText("\t", 1)
                 }
             } else {
                 lastCommittedWord = if (sensitive || original.startsWith(";")) original
@@ -392,6 +401,7 @@ class KeyCraftImeService : InputMethodService() {
 
     override fun onFinishInput() {
         finishCurrentWord()
+        inputSessionActive = false
         composingWord = ""
         previousWords = ""
         clipboardPickerOpen = false
