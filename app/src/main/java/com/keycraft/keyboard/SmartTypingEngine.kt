@@ -402,7 +402,7 @@ object SmartTypingEngine {
         if (array.length() > 5000) return false
         for (i in 0 until array.length()) {
             val word = array.optString(i)
-            if (word.length !in 2..40 || word.any { !it.isLetter() && it != '\\'' && it != '-' }) return false
+            if (word.length !in 2..40 || word.any { !it.isLetter() && it != '\'' && it != '-' }) return false
         }
         true
     }.getOrDefault(false)
