@@ -54,7 +54,7 @@ private fun pcTemplateRows(template: String): List<List<PcCustomKey>> = when (te
     "Compact Laptop" -> listOf(
         listOf(pcKey("Esc", "pc:ESC"), pcKey("F1", "pc:F1"), pcKey("F2", "pc:F2"), pcKey("F3", "pc:F3"), pcKey("F4", "pc:F4"), pcKey("F5", "pc:F5"), pcKey("F6", "pc:F6"), pcKey("F7", "pc:F7"), pcKey("F8", "pc:F8"), pcKey("F9", "pc:F9"), pcKey("F10", "pc:F10"), pcKey("F11", "pc:F11"), pcKey("F12", "pc:F12")),
         listOf(pcKey("`", "`"), pcKey("1"), pcKey("2"), pcKey("3"), pcKey("4"), pcKey("5"), pcKey("6"), pcKey("7"), pcKey("8"), pcKey("9"), pcKey("0"), pcKey("-", "-"), pcKey("=", "="), pcKey("⌫", "backspace", 1.6f)),
-        listOf(pcKey("Tab", "pc:TAB", 1.4f), "QWERTYUIOP".map { pcKey(it.toString()) }.toList() , pcKey("[", "["), pcKey("]", "]")).flatten(),
+        listOf(pcKey("Tab", "pc:TAB", 1.4f)) + "QWERTYUIOP".map { pcKey(it.toString()) } + listOf(pcKey("[", "["), pcKey("]", "]")),
         listOf(pcKey("Caps", "pc:CAPS", 1.5f)) + "ASDFGHJKL".map { pcKey(it.toString()) } + listOf(pcKey("Enter", "enter", 1.6f)),
         listOf(pcKey("Shift", "shift", 1.7f)) + "ZXCVBNM".map { pcKey(it.toString()) } + listOf(pcKey("Shift", "shift", 1.7f)),
         listOf(pcKey("Ctrl", "ctrl", 1.3f), pcKey("Win", "meta"), pcKey("Alt", "alt"), pcKey("Space", "space", 4f), pcKey("AltGr", "pc:ALT_RIGHT"), pcKey("Menu", "pc:MENU"))
@@ -194,7 +194,7 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                             PcCustomLayoutStore.activate(context, saved.id)
                             activatePcPreset()
                             refresh()
-                            notice = "Layout saved and activated. Select PC Full as your active keyboard layout."
+                            notice = "Layout saved and activated. PC Full is now selected."
                         } else notice = "Could not save. Check the name and ensure rows contain valid keys."
                     }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PcStudioAccent), enabled = name.isNotBlank() && rows.isNotEmpty()) { Text("Save & Activate") }
                 }
