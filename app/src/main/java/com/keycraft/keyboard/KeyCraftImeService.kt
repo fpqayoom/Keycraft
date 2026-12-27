@@ -340,14 +340,14 @@ class KeyCraftImeService : InputMethodService() {
         )
         if (composingWord.isEmpty()) return
 
-        val compositionStillActive = candidatesStart >= 0 &&
-            candidatesEnd >= candidatesStart &&
-            newSelStart == newSelEnd &&
-            newSelEnd == candidatesEnd
+        val hasCandidateRange = candidatesStart >= 0 && candidatesEnd >= candidatesStart
+        val compositionStillActive = newSelStart == newSelEnd &&
+            (!hasCandidateRange || newSelEnd == candidatesEnd)
         if (!compositionStillActive) {
             composingWord = ""
             undoOriginal = null
             undoCorrected = null
+            currentInputConnection?.finishComposingText()
             updateSuggestions()
         }
     }
@@ -406,5 +406,5 @@ class KeyCraftImeService : InputMethodService() {
         previousWords = ""
         clipboardPickerOpen = false
         super.onFinishInput()
-    }}
+    }
 }
