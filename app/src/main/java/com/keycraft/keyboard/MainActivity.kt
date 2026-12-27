@@ -128,7 +128,7 @@ private fun KeyCraftHome(
     }
 
     if (showAdvancedKeyEditor) {
-        AdvancedKeyEditorScreen(onBack = { showAdvancedKeyEditor = false; showLayoutStudio = true })
+        UniversalLayoutEditorScreen(onBack = { showAdvancedKeyEditor = false; showLayoutStudio = true })
         return
     }
 
