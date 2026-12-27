@@ -80,8 +80,7 @@ private fun KeyCraftHome(
     onChoose: () -> Unit
 ) {
 
-    var showLayoutStudio by remember { mutableStateOf(false) }
-    var showAdvancedKeyEditor by remember { mutableStateOf(false) }
+    var showUniversalLayoutEditor by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showSmartTyping by remember { mutableStateOf(false) }
@@ -89,12 +88,6 @@ private fun KeyCraftHome(
     var showBackupRestore by remember { mutableStateOf(false) }
     var showGestureStudio by remember { mutableStateOf(false) }
     var showProductivityStudio by remember { mutableStateOf(false) }
-    var showPcLayoutBuilder by remember { mutableStateOf(false) }
-
-    if (showPcLayoutBuilder) {
-        PcLayoutBuilderScreen(onBack = { showPcLayoutBuilder = false; showLayoutStudio = true })
-        return
-    }
 
     if (showProductivityStudio) {
         TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
@@ -130,17 +123,8 @@ private fun KeyCraftHome(
         return
     }
 
-    if (showAdvancedKeyEditor) {
-        UniversalLayoutEditorScreen(onBack = { showAdvancedKeyEditor = false; showLayoutStudio = true })
-        return
-    }
-
-    if (showLayoutStudio) {
-        LayoutStudioScreen(
-            onBack = { showLayoutStudio = false },
-            onAdvancedEdit = { showLayoutStudio = false; showAdvancedKeyEditor = true },
-            onPcBuilder = { showLayoutStudio = false; showPcLayoutBuilder = true }
-        )
+    if (showUniversalLayoutEditor) {
+        UniversalLayoutEditorScreen(onBack = { showUniversalLayoutEditor = false })
         return
     }
 
@@ -265,7 +249,7 @@ private fun KeyCraftHome(
                     icon = Icons.Default.Tune,
                     title = "Layout Studio",
                     subtitle = "Design keys",
-                    onClick = { showLayoutStudio = true }
+                    onClick = { showUniversalLayoutEditor = true }
                 )
                 FeatureTile(
                     modifier = Modifier.weight(1f),
