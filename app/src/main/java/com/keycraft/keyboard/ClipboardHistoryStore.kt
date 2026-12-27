@@ -97,6 +97,7 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun delete(context: Context, id: Long) {
+        if (!storedHistoryIsValid(context)) return
         save(context, items(context).filterNot { it.id == id })
     }
 

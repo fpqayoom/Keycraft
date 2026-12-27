@@ -173,8 +173,8 @@ object KeyCraftBackup {
                     val oldEscaped = oldUri.replace("&", "&amp;")
                     val newEscaped = newUri.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                     xml = xml.replace(
-                        "<string name=\\"background_image\\">$oldEscaped</string>",
-                        "<string name=\\"background_image\\">$newEscaped</string>"
+                        """<string name="background_image">$oldEscaped</string>""",
+                        """<string name="background_image">$newEscaped</string>"""
                     )
                 }
                 bytes = xml.toByteArray(Charsets.UTF_8)
