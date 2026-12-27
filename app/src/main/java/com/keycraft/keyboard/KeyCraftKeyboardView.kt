@@ -182,6 +182,32 @@ class KeyCraftKeyboardView(
             "@redo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.redo)) }
             "@clipboard" -> { playKeyFeedback(); dispatch(KeyboardAction.OpenClipboard) }
             "@switch_language" -> { playKeyFeedback(); dispatch(KeyboardAction.SwitchLayout) }
+            "ctrl" -> { ctrlLatched = !ctrlLatched; invalidate() }
+            "alt" -> { altLatched = !altLatched; invalidate() }
+            "meta" -> { metaLatched = !metaLatched; invalidate() }
+            else -> if (action.startsWith("pc:")) {
+                val code = physicalKeyCode(action.removePrefix("pc:"))
+                if (code != 0) {
+                    val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                        (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                        (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                        (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                    playKeyFeedback()
+                    dispatch(KeyboardAction.PhysicalKey(code, meta))
+                }
+            } else if (action.startsWith("pcmode:")) {
+                PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = action.removePrefix("pcmode:")))
+                invalidate()
+            } else sendCharacter(if (shifted) action.uppercase() else action)
+        }
+    }
+
+    private fun canRepeatDirectionalAction(action: String): Boolean =
+        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste", "@undo", "@redo", "@clipboard", "@switch_language")
+        
+    /* legacy directional dispatcher retained below */ 
+    private fun legacyPerformDirectionalAction(action: String) {
+        when (action) {
             "@space" -> sendCharacter(" ")
             "@backspace" -> {
                 playKeyFeedback()
@@ -213,9 +239,6 @@ class KeyCraftKeyboardView(
             else -> sendCharacter(if (shifted) action.uppercase() else action)
         }
     }
-
-    private fun canRepeatDirectionalAction(action: String): Boolean =
-        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
 
     private fun sendKey(key: Key) {
         if (key.value.startsWith("@")) {
@@ -1128,7 +1151,7 @@ class KeyCraftKeyboardView(
                         invalidate()
                     }
                 }
-                if (!glideRecognized && key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
+                if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -1205,7 +1228,7 @@ class KeyCraftKeyboardView(
 
                 // Handle a very quick flick even if Android did not deliver a MOVE
                 // event at the exact recognition threshold.
-                if (!wasGesture && key != null && key.kind == "normal" && key.directionalEnabled &&
+                if (!wasGesture && key != null && key.directionalEnabled &&
                     swipeConfig.enabled && elapsed <= swipeConfig.maximumGestureDurationMs
                 ) {
                     val dx = event.x - downX
@@ -1233,7 +1256,7 @@ class KeyCraftKeyboardView(
                 invalidate()
 
                 if (key != null) {
-                    if (finalGesture && key.kind == "normal") {
+                    if (finalGesture) {
                         val output = finalOutput
                         if (output != null) {
                             // Flick = one character. Swipe-and-hold = repeats until release.
