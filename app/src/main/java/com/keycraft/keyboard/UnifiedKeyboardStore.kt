@@ -113,10 +113,11 @@ object UnifiedKeyboardStore {
     private fun decodeList(raw: String): List<UnifiedKeyboardLayout> = runCatching {
         if (raw.length > MAX_JSON_CHARS) return emptyList()
         val array = JSONArray(raw)
+        val seenIds = mutableSetOf<String>()
         buildList {
             for (index in 0 until array.length()) {
                 val layout = decodeLayout(array.optJSONObject(index) ?: continue) ?: continue
-                if (!layout.builtIn && none { it.id == layout.id }) add(layout)
+                if (!layout.builtIn && seenIds.add(layout.id)) add(layout)
                 if (size >= MAX_LAYOUTS) break
             }
         }
