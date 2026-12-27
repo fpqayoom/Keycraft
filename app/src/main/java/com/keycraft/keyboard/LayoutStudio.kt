@@ -417,8 +417,13 @@ fun LayoutStudioScreen(
 @Composable
 private fun KeyboardLayoutPreview(preset: String) {
     val rows = when (preset) {
+        "AZERTY" -> listOf("AZERTYUIOP", "QSDFGHJKLM", "WXCVBN")
+        "QWERTZ" -> listOf("QWERTZUIOP", "ASDFGHJKL", "YXCVBNM")
+        "Dvorak" -> listOf("PYFGCRL", "AOEUIDHTNS", "QJKXBMWVZ")
+        "Colemak" -> listOf("QWFPGJLUY", "ARSTDHNEIO", "ZXCVBKM")
+        "Workman" -> listOf("QWDRBJFUP", "ASHTGYNEOI", "ZXMCVKL")
+        "PC Extended" -> listOf("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
         "Split" -> listOf("QWERTY  UIOP", "ASDFG  HJKL", "ZXCV  BNM")
-        "Compact" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
         else -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
     }
 
