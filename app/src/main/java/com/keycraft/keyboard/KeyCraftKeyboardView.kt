@@ -453,7 +453,7 @@ class KeyCraftKeyboardView(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         activePreset = LayoutStore.getActive(context).preset
         val desiredHeight = (resources.displayMetrics.density * when {
-            activePreset == "PC Full" -> if (floatingMode) 510 else 470
+            activePreset == "PC Full" -> if (floatingMode) 540 else 520
             floatingMode -> 310
             else -> 270
         }).toInt()
@@ -576,7 +576,11 @@ class KeyCraftKeyboardView(
                 ) + listOf(Key("⌫", "backspace", 1.25f, "special"))
         )
 
-        val rowHeight = (height - top - 12f * density) / (activeRows.size + 1.25f)
+        val isPcFull = activePreset == "PC Full"
+        // PC Full uses the entire keyboard surface for its physical-key rows.
+        // Other layouts keep their normal bottom action row.
+        val rowHeight = (height - top - 10f * density) /
+            (activeRows.size + if (isPcFull) 0.2f else 1.25f)
         val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
@@ -700,7 +704,10 @@ class KeyCraftKeyboardView(
                     }
                 } else {
                     val paint = if (label.length > 2) smallPaint else textPaint
-                    paint.textSize = when {
+                    paint.textSize = if (isPcFull) {
+                        if (label.length > 3) minOf(11f * density, rowHeight * 0.34f)
+                        else minOf(16f * density, rowHeight * 0.48f)
+                    } else when {
                         label.length > 3 -> 25f * density
                         label.length > 1 -> 31f * density
                         else -> 40f * density
@@ -715,7 +722,7 @@ class KeyCraftKeyboardView(
         }
 
         val bottomY = top + activeRows.size * (rowHeight + gap)
-        val bottomKeys = if (splitConfig.enabled) listOf(
+        val bottomKeys = if (isPcFull) emptyList() else if (splitConfig.enabled) listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),
             Key("space", "space", 2.3f),
@@ -762,7 +769,8 @@ class KeyCraftKeyboardView(
                 canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
             }
             val paint = if (key.label.length > 3) smallPaint else textPaint
-            paint.textSize = if (key.label.length > 3) 23f * density else 32f * density
+            paint.textSize = if (isPcFull) minOf(12f * density, rect.height() * 0.42f)
+                else if (key.label.length > 3) 23f * density else 32f * density
             val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
             canvas.drawText(key.label, rect.centerX(), baseline, paint)
             boxes += rect to key
