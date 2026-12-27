@@ -81,7 +81,7 @@ private fun KeyCraftHome(
     var showSmartTyping by remember { mutableStateOf(false) }
     var showClipboardManager by remember { mutableStateOf(false) }
     var showBackupRestore by remember { mutableStateOf(false) }
-    var showGestureStudio by remember { mutableStateOf(false) }
+    var showGestureStudio by remember { mutableStateOf(false) }\n    var showProductivityStudio by remember { mutableStateOf(false) }
 
     if (showKeyboardSettings) {
         KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
@@ -270,6 +270,14 @@ private fun KeyCraftHome(
                 title = "Key Gesture Studio",
                 subtitle = "Customize eight swipe directions for every key",
                 onClick = { showGestureStudio = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Tune,
+                title = "Productivity Studio",
+                subtitle = "Text expansion, macros & programmable shortcuts",
+                onClick = { showProductivityStudio = true }
             )
 
             FeatureTile(

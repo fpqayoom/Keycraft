@@ -173,7 +173,7 @@ class KeyCraftImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         text.forEach { char ->
             when {
-                char.isLetter() || (char == '\'' && composingWord.isNotEmpty()) -> {
+                char.isLetter() || (char == '\'' && composingWord.isNotEmpty()) || (char == ';' && composingWord.isEmpty()) -> {
                     composingWord += char
                     connection.setComposingText(composingWord, 1)
                     updateSuggestions()
@@ -199,18 +199,37 @@ class KeyCraftImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         if (composingWord.isNotEmpty()) {
             val original = composingWord
-            lastCommittedWord = SmartTypingEngine.autocorrect(this, original)
-            connection.commitText(lastCommittedWord, 1)
-            SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
-            TypingInsights.recordWord(this, lastCommittedWord != original)
-            if (lastCommittedWord != original) {
-                undoOriginal = original
-                undoCorrected = lastCommittedWord
-            } else {
+            val expansion = TextExpansionStore.find(this, original)
+            if (expansion != null) {
+                connection.commitText("", 1)
+                composingWord = ""
                 undoOriginal = null
                 undoCorrected = null
+                when (expansion.action) {
+                    ExpansionAction.TEXT -> {
+                        connection.commitText(expansion.replacement, 1)
+                        lastCommittedWord = expansion.replacement
+                    }
+                    ExpansionAction.SELECT_ALL -> connection.performContextMenuAction(android.R.id.selectAll)
+                    ExpansionAction.COPY -> connection.performContextMenuAction(android.R.id.copy)
+                    ExpansionAction.PASTE -> connection.performContextMenuAction(android.R.id.paste)
+                    ExpansionAction.TAB -> connection.commitText("\\t", 1)
+                }
+            } else {
+                lastCommittedWord = if (original.startsWith(";")) original
+                    else SmartTypingEngine.autocorrect(this, original)
+                connection.commitText(lastCommittedWord, 1)
+                SmartTypingEngine.recordWord(this, lastCommittedWord, previousWords)
+                TypingInsights.recordWord(this, lastCommittedWord != original)
+                if (lastCommittedWord != original) {
+                    undoOriginal = original
+                    undoCorrected = lastCommittedWord
+                } else {
+                    undoOriginal = null
+                    undoCorrected = null
+                }
+                composingWord = ""
             }
-            composingWord = ""
         }
         connection.finishComposingText()
         updateSuggestions()
@@ -257,7 +276,7 @@ class KeyCraftImeService : InputMethodService() {
     }
 
     private fun updateSuggestions() {
-        val items = SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
+        val items = if (composingWord.startsWith(";")) mutableListOf() else SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
         if (composingWord.isEmpty() && undoOriginal != null && undoCorrected != null) {
             items.add(0, "↶ Undo")
         }
