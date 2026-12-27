@@ -287,3 +287,43 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         )
     }
 
+
+    notice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { notice = null },
+            title = { Text("KeyCraft") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }
+        )
+    }
+}
+
+private object UniversalBuiltInLayouts {
+    fun create(name: String): UnifiedKeyboardLayout {
+        val id = "builtin-${name.lowercase()}"
+        val rows = when (name) {
+            "Arabic" -> listOf("ضصثقفغعهخح", "شسيبلاتنم", "ئءؤرلاىةوز")
+            "Chinese" -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+            else -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+        }
+        val keys = rows.mapIndexed { rowIndex, row ->
+            row.map { char ->
+                UnifiedKey(
+                    id = "${id}-${rowIndex}-${char.code}",
+                    label = char.toString(),
+                    output = KeyOutput.Text(char.toString())
+                )
+            }
+        }
+        val layer = UnifiedKeyboardLayer("main", "Main", keys)
+        return UnifiedKeyboardLayout(
+            id = id,
+            name = name,
+            formFactor = KeyboardFormFactor.UNIVERSAL,
+            layers = listOf(layer),
+            defaultLayerId = "main",
+            languageTag = when (name) { "Arabic" -> "ar"; "Chinese" -> "zh"; else -> "en" },
+            builtIn = true
+        )
+    }
+}
