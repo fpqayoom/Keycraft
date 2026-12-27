@@ -202,7 +202,7 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { if (rows.size < 14) rows = rows + listOf(pcKey("?", "?")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text("Add row") }
+                    OutlinedButton(onClick = { if (rows.size < 14) rows = rows + listOf(listOf(pcKey("?", "?"))) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text("Add row") }
                     Button(onClick = {
                         val saved = PcCustomLayoutStore.save(context, PcCustomLayout(editingId ?: java.util.UUID.randomUUID().toString(), name, rows))
                         if (saved != null) {
