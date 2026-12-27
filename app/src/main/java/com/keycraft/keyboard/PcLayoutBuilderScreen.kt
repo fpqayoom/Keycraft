@@ -27,7 +27,7 @@ private val PcStudioPanel = Color(0xFF14182A)
 private val PcStudioAccent = Color(0xFF8B5CF6)
 private val PcStudioCyan = Color(0xFF22D3EE)
 
-private fun pcKey(label: String, output: String = label, weight: Float = 1f) =
+private fun pcKey(label: String, output: String = if (label.length == 1 && label[0].isLetter()) label.lowercase() else label, weight: Float = 1f) =
     PcCustomKey(label, output, weight)
 
 private fun pcTemplateRows(template: String): List<List<PcCustomKey>> = when (template) {
@@ -55,16 +55,17 @@ private fun pcTemplateRows(template: String): List<List<PcCustomKey>> = when (te
         listOf(pcKey("Esc", "pc:ESC"), pcKey("F1", "pc:F1"), pcKey("F2", "pc:F2"), pcKey("F3", "pc:F3"), pcKey("F4", "pc:F4"), pcKey("F5", "pc:F5"), pcKey("F6", "pc:F6"), pcKey("F7", "pc:F7"), pcKey("F8", "pc:F8"), pcKey("F9", "pc:F9"), pcKey("F10", "pc:F10"), pcKey("F11", "pc:F11"), pcKey("F12", "pc:F12")),
         listOf(pcKey("`", "`"), pcKey("1"), pcKey("2"), pcKey("3"), pcKey("4"), pcKey("5"), pcKey("6"), pcKey("7"), pcKey("8"), pcKey("9"), pcKey("0"), pcKey("-", "-"), pcKey("=", "="), pcKey("⌫", "backspace", 1.6f)),
         listOf(pcKey("Tab", "pc:TAB", 1.4f), "QWERTYUIOP".map { pcKey(it.toString()) }.toList() , pcKey("[", "["), pcKey("]", "]")).flatten(),
-        listOf(pcKey("Caps", "pc:CAPS", 1.5f), "ASDFGHJKL".map { pcKey(it.toString()) }.toList(), pcKey("Enter", "enter", 1.6f)).flatten(),
-        listOf(pcKey("Shift", "shift", 1.7f), "ZXCVBNM".map { pcKey(it.toString()) }.toList(), pcKey("Shift", "shift", 1.7f)).flatten(),
+        listOf(pcKey("Caps", "pc:CAPS", 1.5f)) + "ASDFGHJKL".map { pcKey(it.toString()) } + listOf(pcKey("Enter", "enter", 1.6f)),
+        listOf(pcKey("Shift", "shift", 1.7f)) + "ZXCVBNM".map { pcKey(it.toString()) } + listOf(pcKey("Shift", "shift", 1.7f)),
         listOf(pcKey("Ctrl", "ctrl", 1.3f), pcKey("Win", "meta"), pcKey("Alt", "alt"), pcKey("Space", "space", 4f), pcKey("AltGr", "pc:ALT_RIGHT"), pcKey("Menu", "pc:MENU"))
     )
+    "Blank" -> emptyList()
     else -> listOf(
         listOf(pcKey("Esc", "pc:ESC"), pcKey("F1", "pc:F1"), pcKey("F2", "pc:F2"), pcKey("F3", "pc:F3"), pcKey("F4", "pc:F4"), pcKey("F5", "pc:F5"), pcKey("F6", "pc:F6"), pcKey("F7", "pc:F7"), pcKey("F8", "pc:F8"), pcKey("F9", "pc:F9"), pcKey("F10", "pc:F10"), pcKey("F11", "pc:F11"), pcKey("F12", "pc:F12")),
-        listOf(pcKey("`", "`"), "1234567890".map { pcKey(it.toString()) }.toList(), pcKey("-", "-"), pcKey("=", "="), pcKey("⌫", "backspace", 1.5f)).flatten(),
-        listOf(pcKey("Tab", "pc:TAB", 1.4f), "QWERTYUIOP".map { pcKey(it.toString()) }.toList(), pcKey("[", "["), pcKey("]", "]")).flatten(),
-        listOf(pcKey("Caps", "pc:CAPS", 1.5f), "ASDFGHJKL".map { pcKey(it.toString()) }.toList(), pcKey("Enter", "enter", 1.5f)).flatten(),
-        listOf(pcKey("Shift", "shift", 1.7f), "ZXCVBNM".map { pcKey(it.toString()) }.toList(), pcKey(",", ","), pcKey(".", "."), pcKey("/", "/"), pcKey("Shift", "shift", 1.7f)).flatten(),
+        listOf(pcKey("`", "`")) + "1234567890".map { pcKey(it.toString()) } + listOf(pcKey("-", "-"), pcKey("=", "="), pcKey("⌫", "backspace", 1.5f)),
+        listOf(pcKey("Tab", "pc:TAB", 1.4f)) + "QWERTYUIOP".map { pcKey(it.toString()) } + listOf(pcKey("[", "["), pcKey("]", "]")),
+        listOf(pcKey("Caps", "pc:CAPS", 1.5f)) + "ASDFGHJKL".map { pcKey(it.toString()) } + listOf(pcKey("Enter", "enter", 1.5f)),
+        listOf(pcKey("Shift", "shift", 1.7f)) + "ZXCVBNM".map { pcKey(it.toString()) } + listOf(pcKey(",", ","), pcKey(".", "."), pcKey("/", "/"), pcKey("Shift", "shift", 1.7f)),
         listOf(pcKey("Ctrl", "ctrl", 1.3f), pcKey("Win", "meta"), pcKey("Alt", "alt"), pcKey("Space", "space", 4f), pcKey("AltGr", "pc:ALT_RIGHT"), pcKey("Menu", "pc:MENU"), pcKey("Ctrl", "ctrl", 1.3f))
     )
 }
@@ -77,6 +78,7 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
     var rows by remember { mutableStateOf(pcTemplateRows("Full PC")) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var editingKey by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var addToRow by remember { mutableIntStateOf(-1) }
     var keyLabel by remember { mutableStateOf("") }
     var keyOutput by remember { mutableStateOf("") }
     var keyWeight by remember { mutableFloatStateOf(1f) }
@@ -97,6 +99,7 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
     fun openKey(row: Int, col: Int) {
         val key = rows.getOrNull(row)?.getOrNull(col) ?: return
         editingKey = row to col
+        addToRow = -1
         keyLabel = key.label
         keyOutput = key.output
         keyWeight = key.weight
@@ -111,8 +114,10 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                 }
             }
         } else if (position == null && keyLabel.isNotBlank() && keyOutput.isNotBlank()) {
-            val targetRow = rows.lastIndex.coerceAtLeast(0)
-            rows = rows.mapIndexed { i, row -> if (i == targetRow) row + PcCustomKey(keyLabel.trim().take(8), keyOutput.trim().take(40), keyWeight) else row }
+            val targetRow = addToRow
+            if (targetRow in rows.indices) {
+                rows = rows.mapIndexed { i, row -> if (i == targetRow) row + PcCustomKey(keyLabel.trim().take(8), keyOutput.trim().take(40), keyWeight) else row }
+            }
         }
         dialog = false
     }
@@ -172,6 +177,7 @@ fun PcLayoutBuilderScreen(onBack: () -> Unit) {
                         }
                         TextButton(onClick = {
                             editingKey = null
+                            addToRow = rowIndex
                             keyLabel = ""
                             keyOutput = ""
                             keyWeight = 1f
