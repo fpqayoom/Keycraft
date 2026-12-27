@@ -10,19 +10,22 @@ data class ClipboardEntry(
     val id: Long,
     val text: String,
     val pinned: Boolean,
-    val copiedAt: Long
+    val copiedAt: Long,
+    val label: String = "",
+    val isSnippet: Boolean = false
 )
 
 object ClipboardHistoryStore {
     private const val PREFS = "keycraft_clipboard_history"
     private const val KEY = "entries"
     private const val MODE = "paste_mode"
-    private const val MAX_ITEMS = 30
-    private const val MAX_TEXT = 2000
+    private const val MAX_ITEMS = 100
+    private const val MAX_TEXT = 10000
+    private const val MAX_LABEL = 60
 
     fun pasteMode(context: Context): ClipboardPasteMode {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(MODE, ClipboardPasteMode.DIRECT_INPUT.name)
+            .getString(MODE, ClipboardPasteMode.SUGGESTION_BAR.name)
         return runCatching { ClipboardPasteMode.valueOf(saved ?: "") }
             .getOrDefault(ClipboardPasteMode.SUGGESTION_BAR)
     }
@@ -34,16 +37,26 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun items(context: Context): List<ClipboardEntry> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, "[]") ?: "[]"
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
                 val obj = array.optJSONObject(index) ?: return@mapNotNull null
                 val text = obj.optString("text").take(MAX_TEXT)
                 if (text.isBlank()) null else ClipboardEntry(
-                    obj.optLong("id"), text, obj.optBoolean("pinned"), obj.optLong("copiedAt")
+                    id = obj.optLong("id"),
+                    text = text,
+                    pinned = obj.optBoolean("pinned"),
+                    copiedAt = obj.optLong("copiedAt"),
+                    label = obj.optString("label").take(MAX_LABEL),
+                    isSnippet = obj.optBoolean("isSnippet")
                 )
-            }.sortedWith(compareByDescending<ClipboardEntry> { it.pinned }.thenByDescending { it.copiedAt })
+            }.sortedWith(
+                compareByDescending<ClipboardEntry> { it.pinned }
+                    .thenByDescending { it.isSnippet }
+                    .thenByDescending { it.copiedAt }
+            )
         }.getOrDefault(emptyList())
     }
 
@@ -51,14 +64,30 @@ object ClipboardHistoryStore {
     fun add(context: Context, text: String) {
         val clean = text.trim().take(MAX_TEXT)
         if (clean.isBlank()) return
-        val existing = items(context).filterNot { it.text == clean }
+        val existing = items(context).filterNot { !it.isSnippet && it.text == clean }
         val now = System.currentTimeMillis()
         save(context, (listOf(ClipboardEntry(now, clean, false, now)) + existing).take(MAX_ITEMS))
     }
 
     @Synchronized
+    fun addSnippet(context: Context, label: String, text: String): Boolean {
+        val cleanLabel = label.trim().take(MAX_LABEL)
+        val cleanText = text.trim().take(MAX_TEXT)
+        if (cleanLabel.isBlank() || cleanText.isBlank()) return false
+        val now = System.currentTimeMillis()
+        val current = items(context)
+        val updated = listOf(
+            ClipboardEntry(now, cleanText, true, now, cleanLabel, true)
+        ) + current.filterNot { it.isSnippet && it.label.equals(cleanLabel, true) }
+        save(context, updated.take(MAX_ITEMS))
+        return true
+    }
+
+    @Synchronized
     fun togglePin(context: Context, id: Long) {
-        save(context, items(context).map { if (it.id == id) it.copy(pinned = !it.pinned) else it })
+        save(context, items(context).map {
+            if (it.id == id) it.copy(pinned = !it.pinned) else it
+        })
     }
 
     @Synchronized
@@ -68,7 +97,7 @@ object ClipboardHistoryStore {
 
     @Synchronized
     fun clearUnpinned(context: Context) {
-        save(context, items(context).filter { it.pinned })
+        save(context, items(context).filter { it.pinned || it.isSnippet })
     }
 
     @Synchronized
@@ -79,8 +108,15 @@ object ClipboardHistoryStore {
     private fun save(context: Context, entries: List<ClipboardEntry>) {
         val array = JSONArray()
         entries.forEach { entry ->
-            array.put(JSONObject().put("id", entry.id).put("text", entry.text)
-                .put("pinned", entry.pinned).put("copiedAt", entry.copiedAt))
+            array.put(
+                JSONObject()
+                    .put("id", entry.id)
+                    .put("text", entry.text)
+                    .put("pinned", entry.pinned)
+                    .put("copiedAt", entry.copiedAt)
+                    .put("label", entry.label)
+                    .put("isSnippet", entry.isSnippet)
+            )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY, array.toString()).apply()
