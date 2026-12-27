@@ -152,20 +152,7 @@ class KeyCraftImeService : InputMethodService() {
                 if (!finishCurrentWord()) connection.commitText("\t", 1)
             }
             KeyboardAction.SelectAll -> connection.performContextMenuAction(android.R.id.selectAll)
-            KeyboardAction.Copy -> {
-                // Remember the exact selection copied by this key. Suppress only
-                // this matching clipboard event, not the next unrelated copy.
-                val selected = runCatching { connection.getSelectedText(0)?.toString() }.getOrNull()
-                suppressedClipboardText = selected?.takeIf { it.isNotBlank() }
-                suppressedClipboardText?.let { expected ->
-                    mainHandler.postDelayed({
-                        if (suppressedClipboardText == expected) suppressedClipboardText = null
-                    }, 1500L)
-                }
-                clipboardPickerOpen = false
-                connection.performContextMenuAction(android.R.id.copy)
-                updateSuggestions()
-            }
+            KeyboardAction.Copy -> copySelection(connection)
             KeyboardAction.Paste -> {
                 if (!finishCurrentWord()) connection.performContextMenuAction(android.R.id.paste)
             }
@@ -191,6 +178,20 @@ class KeyCraftImeService : InputMethodService() {
                 connection.sendKeyEvent(up)
             }
         }
+    }
+
+    private fun copySelection(connection: android.view.inputmethod.InputConnection) {
+        // Suppress the clipboard listener for this exact keyboard-initiated copy.
+        val selected = runCatching { connection.getSelectedText(0)?.toString() }.getOrNull()
+        suppressedClipboardText = selected?.takeIf { it.isNotBlank() }
+        suppressedClipboardText?.let { expected ->
+            mainHandler.postDelayed({
+                if (suppressedClipboardText == expected) suppressedClipboardText = null
+            }, 1500L)
+        }
+        clipboardPickerOpen = false
+        connection.performContextMenuAction(android.R.id.copy)
+        updateSuggestions()
     }
 
     private fun handleTypedText(text: String) {
@@ -248,7 +249,7 @@ class KeyCraftImeService : InputMethodService() {
                         connection.performContextMenuAction(android.R.id.selectAll)
                         selectedAll = true
                     }
-                    ExpansionAction.COPY -> connection.performContextMenuAction(android.R.id.copy)
+                    ExpansionAction.COPY -> copySelection(connection)
                     ExpansionAction.PASTE -> connection.performContextMenuAction(android.R.id.paste)
                     ExpansionAction.TAB -> connection.commitText("\t", 1)
                 }
