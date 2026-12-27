@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Import existing user layouts before the IME or editor reads the active layout.
+        UniversalLayoutMigration.migrateIfNeeded(applicationContext)
+
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
