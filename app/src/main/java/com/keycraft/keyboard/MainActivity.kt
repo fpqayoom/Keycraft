@@ -434,7 +434,7 @@ private fun KeyboardPreview(refreshToken: Int) {
                                 }
                             }
                         }
-                    }                    }
+                    }
                 }
             }
         }
