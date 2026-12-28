@@ -91,7 +91,7 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                 Icon(Icons.Default.Palette,null,tint=Color(0xFF22D3EE))
             }
 
-            ThemePreview(theme)
+            ThemePreview(theme, activeLayout)
 
             ThemeSection("UNIVERSAL KEY APPEARANCE","Set key label sizes and colors for your active layout") {
                 val appearance = activeLayout
@@ -293,31 +293,114 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ThemePreview(theme:KeyboardThemeConfig) {
-    Column(Modifier.fillMaxWidth().background(Color(theme.backgroundColor),RoundedCornerShape(20.dp)).padding(12.dp),
-        verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Text("LIVE PREVIEW",color=Color(theme.secondaryTextColor),fontSize=10.sp,fontWeight=FontWeight.Bold)
-        listOf("QWERTYUIOP","ASDFGHJKL","⇧ZXCVBNM⌫").forEach { row ->
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                row.forEach { letter ->
-                    Box(Modifier.weight(1f).height(35.dp).background(Color(theme.keyColor),
-                        RoundedCornerShape(theme.cornerRadiusDp.dp)).border(
-                        theme.borderWidthDp.dp,Color(theme.borderColor),RoundedCornerShape(theme.cornerRadiusDp.dp)),
-                        contentAlignment=Alignment.Center) {
-                        Text(letter.toString(),color=Color(theme.textColor),fontSize=12.sp)
+private fun ThemePreview(theme: KeyboardThemeConfig, layout: UnifiedKeyboardLayout?) {
+    val layer = layout?.defaultLayer()
+    val rows = layer?.rows.orEmpty().filter { it.isNotEmpty() }
+    val keyColor = layout?.keyColor?.let(::Color) ?: Color(theme.keyColor)
+    val mainColor = layout?.mainLabelColor?.let(::Color) ?: Color(theme.textColor)
+    val cornerColor = layout?.cornerLabelColor?.let(::Color) ?: Color(theme.secondaryTextColor)
+    val mainSize = (layout?.mainLabelSizeSp ?: 16f).coerceIn(14f, 36f)
+    val cornerSize = (layout?.cornerLabelSizeSp ?: 7f).coerceIn(6f, 38f)
+
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(theme.backgroundColor), RoundedCornerShape(20.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text(
+            "LIVE PREVIEW",
+            color = Color(theme.secondaryTextColor),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold
+        )
+        if (rows.isEmpty()) {
+            Text(
+                "No keys in the active layout yet. Add keys in Universal Layout Editor to preview them here.",
+                color = Color(theme.secondaryTextColor),
+                fontSize = 11.sp
+            )
+        } else {
+            rows.forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    row.forEach { key ->
+                        Column(
+                            Modifier.weight(key.widthWeight.coerceIn(0.5f, 3f))
+                                .height((66f * key.heightWeight.coerceIn(0.75f, 1.5f)).dp)
+                                .background(keyColor, RoundedCornerShape(theme.cornerRadiusDp.dp))
+                                .border(
+                                    theme.borderWidthDp.dp,
+                                    Color(theme.borderColor.takeIf { it != 0 } ?: 0xFF343B52.toInt()),
+                                    RoundedCornerShape(theme.cornerRadiusDp.dp)
+                                )
+                                .padding(horizontal = 3.dp, vertical = 2.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val directions = listOf(
+                                UnifiedSwipeDirection.UP_LEFT, UnifiedSwipeDirection.UP,
+                                UnifiedSwipeDirection.UP_RIGHT, UnifiedSwipeDirection.LEFT,
+                                null, UnifiedSwipeDirection.RIGHT,
+                                UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN,
+                                UnifiedSwipeDirection.DOWN_RIGHT
+                            )
+                            directions.chunked(3).forEach { directionRow ->
+                                Row(
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    directionRow.forEach { direction ->
+                                        val output = if (direction == null) key.output
+                                            else key.directionalOutputs[direction]
+                                        val caption = output?.let { previewOutputLabel(it) }.orEmpty()
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (direction == null) {
+                                                Text(
+                                                    key.label,
+                                                    color = mainColor,
+                                                    fontSize = mainSize.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            } else if (caption.isNotBlank()) {
+                                                Text(
+                                                    caption,
+                                                    color = cornerColor,
+                                                    fontSize = cornerSize.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            listOf("?123",",","space",".","↵").forEachIndexed { index,label ->
-                Box(Modifier.weight(if(index==2) 4.5f else 1f).height(34.dp)
-                    .background(Color(if(index==0||index==4) theme.accentColor else theme.keyColor),
-                        RoundedCornerShape(theme.cornerRadiusDp.dp)),contentAlignment=Alignment.Center) {
-                    Text(label,color=Color(theme.textColor),fontSize=10.sp)
-                }
-            }
-        }
+        Text(
+            layout?.name?.let { "Previewing: $it" } ?: "Previewing sample keyboard",
+            color = Color(theme.secondaryTextColor),
+            fontSize = 10.sp
+        )
+    }
+}
+
+private fun previewOutputLabel(output: KeyOutput): String {
+    val raw = LegacyKeyOutputCodec.encode(output)
+    return when {
+        raw.startsWith("@") -> raw.removePrefix("@").take(3).uppercase()
+        raw.startsWith("pc:", ignoreCase = true) -> raw.substringAfter(':').take(3).uppercase()
+        raw.startsWith("pcmode:", ignoreCase = true) -> raw.substringAfter(':').take(3).uppercase()
+        else -> raw.take(3)
     }
 }
 
