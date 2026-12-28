@@ -45,6 +45,8 @@ private data class Key(
     val heightScale: Float = 1f,
     val directionalOutputs: Map<String, String> = emptyMap(),
     val directionalEnabled: Boolean = true,
+    val longPressOutput: String? = null,
+    val repeatEnabled: Boolean = true,
     val mainLabelSizeSp: Float = 22f,
     val cornerLabelSizeSp: Float = 10f,
     val keyColor: Int? = null,
@@ -90,6 +92,8 @@ class KeyCraftKeyboardView(
     private var downY = 0f
     private var downAt = 0L
     private var pressedKey: Key? = null
+    private var longPressTriggered = false
+    private var longPressRunnable: Runnable? = null
     private var swipeConfig = SwipeTypingSettings.load(context)
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
@@ -365,7 +369,26 @@ class KeyCraftKeyboardView(
     }
 
     private fun canRepeat(key: Key): Boolean =
-        key.kind == "normal" || key.value == "space" || key.value == "backspace"
+        key.repeatEnabled && (key.kind == "normal" || key.value == "space" || key.value == "backspace")
+
+    private fun cancelLongPress() {
+        longPressRunnable?.let(repeatHandler::removeCallbacks)
+        longPressRunnable = null
+    }
+
+    private fun startLongPress(key: Key) {
+        val output = key.longPressOutput?.takeIf { it.isNotBlank() } ?: return
+        cancelLongPress()
+        val task = Runnable {
+            if (pressedKey !== key || gestureRecognized || glideRecognized) return@Runnable
+            longPressTriggered = true
+            cancelRepeat()
+            performDirectionalAction(output)
+            invalidate()
+        }
+        longPressRunnable = task
+        repeatHandler.postDelayed(task, 500L)
+    }
 
     private fun directionalRepeatInterval(output: String): Long = when (output) {
         "@space" -> swipeConfig.spaceRepeatIntervalMs
@@ -444,6 +467,8 @@ class KeyCraftKeyboardView(
                         directionalOutputs = item.directionalOutputs.mapKeys { it.key.wireName }
                             .mapValues { LegacyKeyOutputCodec.encode(it.value) },
                         directionalEnabled = item.directionalEnabled,
+                        longPressOutput = item.longPressOutput?.let(LegacyKeyOutputCodec::encode),
+                        repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER,
                         mainLabelSizeSp = universal.mainLabelSizeSp,
                         cornerLabelSizeSp = universal.cornerLabelSizeSp,
                         keyColor = universal.keyColor,
@@ -1072,6 +1097,8 @@ class KeyCraftKeyboardView(
                 pressedKey = if (pressedSuggestion == null && !clipboardButtonPressed)
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
+                longPressTriggered = false
+                cancelLongPress()
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false
@@ -1089,7 +1116,10 @@ class KeyCraftKeyboardView(
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
                 animateKeyPress(pressedKey, true)
-                pressedKey?.let(::startRepeat)
+                pressedKey?.let { key ->
+                    if (key.longPressOutput.isNullOrBlank()) startRepeat(key)
+                    startLongPress(key)
+                }
                 invalidate()
                 return true
             }
@@ -1116,6 +1146,7 @@ class KeyCraftKeyboardView(
                             if (glideRecognized) {
                                 glidePoints.add(PointF(downX, downY))
                                 cancelRepeat()
+                                cancelLongPress()
                                 gestureRecognized = false
                                 activeDirectionalOutput = null
                                 showPressPopup(null)
@@ -1136,6 +1167,7 @@ class KeyCraftKeyboardView(
                     if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
                         distance >= threshold
                     ) {
+                        cancelLongPress()
                         gestureRecognized = true
                         cancelRepeat()
                     }
@@ -1216,10 +1248,12 @@ class KeyCraftKeyboardView(
                 glidePoints.clear()
                 glideRecognized = false
                 animateKeyPress(key, false)
+                cancelLongPress()
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0
                 val wasGesture = gestureRecognized
+                val wasLongPress = longPressTriggered
 
                 // Handle a very quick flick even if Android did not deliver a MOVE
                 // event at the exact recognition threshold.
@@ -1251,6 +1285,10 @@ class KeyCraftKeyboardView(
                 invalidate()
 
                 if (key != null) {
+                    if (wasLongPress) {
+                        performClick()
+                        return true
+                    }
                     if (finalGesture) {
                         val output = finalOutput
                         if (output != null) {
@@ -1296,6 +1334,8 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_CANCEL -> {
                 cancelRepeat()
+                cancelLongPress()
+                longPressTriggered = false
                 pressedKey = null
                 pressedSuggestion = null
                 clipboardButtonPressed = false

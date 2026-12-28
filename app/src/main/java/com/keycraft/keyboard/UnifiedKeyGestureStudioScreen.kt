@@ -120,6 +120,20 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                     }
                 }
                 Text("These are the same saved keys the keyboard renderer reads.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+                OutlinedTextField(
+                    value = key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty(),
+                    onValueChange = { next -> updateKey { it.copy(output = LegacyKeyOutputCodec.decode(next.take(32))) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = key != null && layout?.builtIn == false,
+                    singleLine = true,
+                    label = { Text("Tap output (normal key action)") },
+                    placeholder = { Text("Text or command, e.g. @space") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = UnifiedGesturePurple, unfocusedBorderColor = Color(0xFF414761),
+                        focusedLabelColor = UnifiedGestureCyan, unfocusedLabelColor = Color.Gray
+                    )
+                )
             }
             Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -179,6 +193,31 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                     )
                 }
                 Text("Changes save directly to the active universal layout used by the keyboard.", color = UnifiedGestureCyan, fontSize = 11.sp)
+                Divider(color = Color(0xFF343B56))
+                Text("LONG-PRESS ACTION", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = key?.longPressOutput?.let(LegacyKeyOutputCodec::encode).orEmpty(),
+                    onValueChange = { next ->
+                        updateKey { it.copy(longPressOutput = next.trim().takeIf(String::isNotBlank)?.take(32)?.let(LegacyKeyOutputCodec::decode)) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = key != null && layout?.builtIn == false,
+                    singleLine = true,
+                    label = { Text("Action when this key is held (500 ms)") },
+                    placeholder = { Text("Leave empty to disable, e.g. @escape") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = UnifiedGesturePurple, unfocusedBorderColor = Color(0xFF414761),
+                        focusedLabelColor = UnifiedGestureCyan, unfocusedLabelColor = Color.Gray
+                    )
+                )
+                GestureSettingSwitch(
+                    "Repeat this key while held",
+                    key?.repeatPolicy != KeyRepeatPolicy.NEVER
+                ) { enabled ->
+                    updateKey { it.copy(repeatPolicy = if (enabled) KeyRepeatPolicy.DELAYED_REPEAT else KeyRepeatPolicy.NEVER) }
+                }
+                Text("Repeat timing follows the existing Keyboard Settings. A long-press action takes priority over normal key repeat.", color = Color(0xFFADB5CA), fontSize = 11.sp)
             }
             Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
