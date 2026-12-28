@@ -31,4 +31,24 @@ object FloatingKeyboardStore {
             .putInt("y", config.y.coerceAtLeast(0))
             .apply()
     }
+    /**
+     * Keep the floating window and the custom View on one shared height
+     * calculation. This prevents the window from clipping the PC keyboard
+     * when its full layout is taller than the standard letter keyboard.
+     */
+    fun keyboardHeightDp(context: Context, floating: Boolean): Int {
+        val metrics = context.resources.displayMetrics
+        val landscape = metrics.widthPixels > metrics.heightPixels
+        val preset = LayoutStore.getActive(context).preset
+        val pcMode = if (preset == "PC Full") PcKeyboardStore.load(context).activeMode else "FULL"
+        val baseHeight = when {
+            preset == "PC Full" && pcMode != "FULL" -> if (landscape) 285 else 340
+            preset == "PC Full" -> if (landscape) 390 else if (floating) 540 else 520
+            floating -> 310
+            else -> 270
+        }
+        val percent = if (floating) load(context).heightPercent else 100
+        return (baseHeight * percent / 100f).toInt().coerceAtLeast(1)
+    }
+
 }

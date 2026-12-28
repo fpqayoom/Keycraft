@@ -38,9 +38,9 @@ object TextExpansionStore {
     private const val MAX_ENTRIES = 200
     private const val MAX_OUTPUT = 4000
 
-    fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, true)
+    fun isEnabled(context: Context): Boolean = runCatching {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+    }.getOrDefault(true)
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -48,8 +48,9 @@ object TextExpansionStore {
     }
 
     fun entries(context: Context): List<TextExpansion> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_ENTRIES, "[]") ?: "[]"
+        val raw = runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ENTRIES, "[]") ?: "[]"
+        }.getOrElse { return emptyList() }
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
@@ -77,6 +78,7 @@ object TextExpansionStore {
     }
 
     fun save(context: Context, entry: TextExpansion): Boolean {
+        if (!storedEntriesAreValid(context)) return false
         val shortcut = entry.shortcut.trim().lowercase()
         val replacement = entry.replacement.take(MAX_OUTPUT)
         val category = entry.category.trim().take(24).ifBlank { "General" }
@@ -93,18 +95,21 @@ object TextExpansionStore {
     }
 
     fun toggle(context: Context, id: String) {
+        if (!storedEntriesAreValid(context)) return
         persist(context, entries(context).map {
             if (it.id == id) it.copy(enabled = !it.enabled) else it
         })
     }
 
     fun toggleFavorite(context: Context, id: String) {
+        if (!storedEntriesAreValid(context)) return
         persist(context, entries(context).map {
             if (it.id == id) it.copy(favorite = !it.favorite) else it
         })
     }
 
     fun delete(context: Context, id: String) {
+        if (!storedEntriesAreValid(context)) return
         persist(context, entries(context).filterNot { it.id == id })
     }
 
@@ -151,40 +156,67 @@ object TextExpansionStore {
     }
 
     fun importJson(context: Context, raw: String): Int {
+        if (!storedEntriesAreValid(context)) return 0
         return runCatching {
+            if (raw.length !in 2..512_000) return 0
             val root = JSONObject(raw)
             if (root.optString("format") != "KEYCRAFT_EXPANSIONS" ||
                 root.optInt("version") !in 1..2) return 0
             val source = root.optJSONArray("entries") ?: return 0
+            if (source.length() > MAX_ENTRIES) return 0
+
             val imported = mutableListOf<TextExpansion>()
+            val seenShortcuts = mutableSetOf<String>()
             for (index in 0 until source.length()) {
-                val item = source.optJSONObject(index) ?: continue
+                val item = source.optJSONObject(index) ?: return 0
                 val shortcut = item.optString("shortcut").trim().lowercase()
-                if (!isValidShortcut(shortcut)) continue
-                val action = ExpansionAction.from(item.optString("action"))
+                if (!isValidShortcut(shortcut) || !seenShortcuts.add(shortcut)) return 0
+                val actionName = item.optString("action", "TEXT")
+                val action = ExpansionAction.entries.firstOrNull { it.name == actionName } ?: return 0
                 val replacement = item.optString("replacement").take(MAX_OUTPUT)
-                if (action == ExpansionAction.TEXT && replacement.isBlank()) continue
-                imported.add(
-                    TextExpansion(
-                        id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
-                        shortcut = shortcut,
-                        replacement = replacement,
-                        action = action,
-                        enabled = item.optBoolean("enabled", true),
-                        category = item.optString("category", "General").take(24).ifBlank { "General" },
-                        favorite = item.optBoolean("favorite", false)
-                    )
-                )
+                if (action == ExpansionAction.TEXT && replacement.isBlank()) return 0
+                val category = item.optString("category", "General").trim().take(24).ifBlank { "General" }
+                imported.add(TextExpansion(
+                    id = UUID.randomUUID().toString(),
+                    shortcut = shortcut,
+                    replacement = replacement,
+                    action = action,
+                    enabled = item.optBoolean("enabled", true),
+                    category = category,
+                    favorite = item.optBoolean("favorite", false)
+                ))
             }
+
             val existing = entries(context)
-            val merged = (imported + existing)
-                .distinctBy { it.shortcut }
-                .take(MAX_ENTRIES)
-            persist(context, merged)
-            setEnabled(context, root.optBoolean("enabled", true))
-            imported.size
+            val existingShortcuts = existing.map { it.shortcut }.toSet()
+            val additions = imported.filterNot { it.shortcut in existingShortcuts }
+            val merged = (existing + additions).take(MAX_ENTRIES)
+            val count = merged.size - existing.size
+            if (count > 0) persist(context, merged)
+            count
         }.getOrDefault(0)
     }
+
+    private fun storedEntriesAreValid(context: Context): Boolean = runCatching {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ENTRIES, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        if (array.length() > MAX_ENTRIES) return false
+        val shortcuts = mutableSetOf<String>()
+        val ids = mutableSetOf<String>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: return false
+            val id = item.optString("id")
+            val shortcut = item.optString("shortcut").trim().lowercase()
+            val action = item.optString("action", "TEXT")
+            val replacement = item.optString("replacement")
+            if (id.isBlank() || !ids.add(id) || !isValidShortcut(shortcut) ||
+                !shortcuts.add(shortcut) || replacement.length > MAX_OUTPUT ||
+                ExpansionAction.entries.none { it.name == action } ||
+                (action == ExpansionAction.TEXT.name && replacement.isBlank())) return false
+        }
+        true
+    }.getOrDefault(false)
 
     private fun isValidShortcut(value: String): Boolean =
         value.matches(Regex(";[a-z0-9_]{1,20}"))

@@ -33,6 +33,7 @@ sealed class KeyboardAction {
     data object Paste : KeyboardAction()
     data object OpenClipboard : KeyboardAction()
     data class PhysicalKey(val keyCode: Int, val metaState: Int = 0) : KeyboardAction()
+    data class ContextAction(val actionId: Int) : KeyboardAction()
 }
 
 private data class Key(
@@ -43,7 +44,12 @@ private data class Key(
     val gapBefore: Float = 0f,
     val heightScale: Float = 1f,
     val directionalOutputs: Map<String, String> = emptyMap(),
-    val directionalEnabled: Boolean = true
+    val directionalEnabled: Boolean = true,
+    val mainLabelSizeSp: Float = 22f,
+    val cornerLabelSizeSp: Float = 10f,
+    val keyColor: Int? = null,
+    val mainLabelColor: Int? = null,
+    val cornerLabelColor: Int? = null
 )
 
 class KeyCraftKeyboardView(
@@ -105,6 +111,7 @@ class KeyCraftKeyboardView(
     private val glidePoints = mutableListOf<PointF>()
     private var glideRecognized = false
     private var animationConfig = KeyPressAnimationStore.load(context)
+    private var themeConfig = KeyboardThemeStore.load(context)
     private var animationKey: Key? = null
     private var pressProgress = 0f
     private var pressAnimator: ValueAnimator? = null
@@ -139,6 +146,8 @@ class KeyCraftKeyboardView(
 
     private fun refreshFeedbackConfig() {
         swipeConfig = SwipeTypingSettings.load(context)
+        animationConfig = KeyPressAnimationStore.load(context)
+        themeConfig = KeyboardThemeStore.load(context)
         toneGenerator?.release()
         toneGenerator = if (swipeConfig.keySoundEnabled && swipeConfig.keySoundVolume > 0) {
             runCatching {
@@ -173,41 +182,53 @@ class KeyCraftKeyboardView(
     private fun performDirectionalAction(action: String) {
         when (action) {
             "@space" -> sendCharacter(" ")
-            "@backspace" -> {
-                playKeyFeedback()
-                dispatch(KeyboardAction.Backspace)
-            }
-            "@enter" -> {
-                playKeyFeedback()
-                dispatch(KeyboardAction.Enter)
-            }
-            "@shift" -> {
-                playKeyFeedback()
-                shifted = !shifted
-                invalidate()
-            }
-            "@symbols" -> {
-                playKeyFeedback()
-                symbols = !symbols
-                invalidate()
-            }
-            "@switch_layout" -> {
-                playKeyFeedback()
-                dispatch(KeyboardAction.SwitchLayout)
-                invalidate()
-            }
+            "@backspace" -> { playKeyFeedback(); dispatch(KeyboardAction.Backspace) }
+            "@enter" -> { playKeyFeedback(); dispatch(KeyboardAction.Enter) }
             "@tab" -> { playKeyFeedback(); dispatch(KeyboardAction.Tab) }
+            "@shift" -> { playKeyFeedback(); shifted = !shifted; invalidate() }
+            "@symbols" -> { playKeyFeedback(); symbols = !symbols; invalidate() }
+            "@switch_layout", "@switch_language" -> { playKeyFeedback(); dispatch(KeyboardAction.SwitchLayout); invalidate() }
             "@select_all" -> { playKeyFeedback(); dispatch(KeyboardAction.SelectAll) }
             "@copy" -> { playKeyFeedback(); dispatch(KeyboardAction.Copy) }
+            "@cut" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.cut)) }
             "@paste" -> { playKeyFeedback(); dispatch(KeyboardAction.Paste) }
-            else -> sendCharacter(if (shifted) action.uppercase() else action)
+            "@delete" -> { playKeyFeedback(); dispatch(KeyboardAction.PhysicalKey(android.view.KeyEvent.KEYCODE_FORWARD_DEL)) }
+            "@escape" -> { playKeyFeedback(); dispatch(KeyboardAction.PhysicalKey(android.view.KeyEvent.KEYCODE_ESCAPE)) }
+            "@undo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.undo)) }
+            "@redo" -> { playKeyFeedback(); dispatch(KeyboardAction.ContextAction(android.R.id.redo)) }
+            "@clipboard" -> { playKeyFeedback(); dispatch(KeyboardAction.OpenClipboard) }
+            "ctrl" -> { ctrlLatched = !ctrlLatched; invalidate() }
+            "alt" -> { altLatched = !altLatched; invalidate() }
+            "meta" -> { metaLatched = !metaLatched; invalidate() }
+            else -> when {
+                action.startsWith("pc:") -> {
+                    val code = physicalKeyCode(action.removePrefix("pc:"))
+                    if (code != 0) {
+                        val meta = (if (shifted) android.view.KeyEvent.META_SHIFT_ON else 0) or
+                            (if (ctrlLatched) android.view.KeyEvent.META_CTRL_ON else 0) or
+                            (if (altLatched) android.view.KeyEvent.META_ALT_ON else 0) or
+                            (if (metaLatched) android.view.KeyEvent.META_META_ON else 0)
+                        playKeyFeedback()
+                        dispatch(KeyboardAction.PhysicalKey(code, meta))
+                    }
+                }
+                action.startsWith("pcmode:") -> {
+                    PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = action.removePrefix("pcmode:")))
+                    invalidate()
+                }
+                else -> sendCharacter(if (shifted) action.uppercase() else action)
+            }
         }
     }
 
     private fun canRepeatDirectionalAction(action: String): Boolean =
-        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste")
-
+        action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste", "@undo", "@redo", "@clipboard", "@switch_language")
+        
     private fun sendKey(key: Key) {
+        if (key.value.startsWith("@")) {
+            performDirectionalAction(key.value)
+            return
+        }
         if (key.value.startsWith("pcmode:")) {
             val mode = key.value.removePrefix("pcmode:")
             PcKeyboardStore.save(context, PcKeyboardStore.load(context).copy(activeMode = mode))
@@ -403,6 +424,36 @@ class KeyCraftKeyboardView(
     }
 
     private fun letterRows(): List<List<Key>> {
+        // A selected universal layout takes priority over legacy mobile/PC presets.
+        // The old layouts remain available as a fallback until Stage F migration.
+        val universal = UnifiedKeyboardStore.active(context)
+        val universalRows = universal?.defaultLayer()?.rows
+        if (universal != null && !universalRows.isNullOrEmpty()) {
+            activePreset = "UNIVERSAL"
+            return universalRows.map { row ->
+                row.map { item ->
+                    val encoded = LegacyKeyOutputCodec.encode(item.output)
+                    val action = encoded.startsWith("@") || encoded.startsWith("pc:") ||
+                        encoded.startsWith("pcmode:") || encoded in setOf("ctrl", "alt", "meta")
+                    Key(
+                        label = item.label,
+                        value = encoded,
+                        weight = item.widthWeight,
+                        kind = if (action) "special" else "normal",
+                        heightScale = item.heightWeight.coerceIn(0.7f, 1.4f),
+                        directionalOutputs = item.directionalOutputs.mapKeys { it.key.wireName }
+                            .mapValues { LegacyKeyOutputCodec.encode(it.value) },
+                        directionalEnabled = item.directionalEnabled,
+                        mainLabelSizeSp = universal.mainLabelSizeSp,
+                        cornerLabelSizeSp = universal.cornerLabelSizeSp,
+                        keyColor = universal.keyColor,
+                        mainLabelColor = universal.mainLabelColor,
+                        cornerLabelColor = universal.cornerLabelColor
+                    )
+                }
+            }
+        }
+
         val layout = LayoutStore.getActive(context)
         activePreset = layout.preset
         if (layout.preset == "PC Full") {
@@ -539,23 +590,14 @@ class KeyCraftKeyboardView(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         activePreset = LayoutStore.getActive(context).preset
         val pcMode = if (activePreset == "PC Full") PcKeyboardStore.load(context).activeMode else "FULL"
-        val desiredHeight = (resources.displayMetrics.density * when {
-            activePreset == "PC Full" && pcMode != "FULL" -> if (resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels) 285 else 340
-            activePreset == "PC Full" -> {
-                val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
-                if (landscape) 390 else if (floatingMode) 540 else 520
-            }
-            floatingMode -> 310
-            else -> 270
-        }).toInt()
+        val desiredHeight = (FloatingKeyboardStore.keyboardHeightDp(context, floatingMode) *
+            resources.displayMetrics.density).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        swipeConfig = SwipeTypingSettings.load(context)
-        animationConfig = KeyPressAnimationStore.load(context)
-        val theme = KeyboardThemeStore.load(context)
+        val theme = themeConfig
         bg.color = theme.backgroundColor
         keyPaint.color = theme.keyColor
         accentPaint.color = theme.accentColor
@@ -723,7 +765,8 @@ class KeyCraftKeyboardView(
                     val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
                     canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
                 }
-                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else keyPaint)
+                val normalFill = if (key.keyColor != null) Paint(keyPaint).apply { color = key.keyColor } else keyPaint
+                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else normalFill)
                 if (theme.borderWidthDp > 0f) {
                     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -739,59 +782,43 @@ class KeyCraftKeyboardView(
                     shifted
                 ) key.value.uppercase() else key.label
 
-                // Gboard-style permanent corner legends: the tap character stays
-                // centered while alternate actions are printed at fixed positions.
-                // This is drawn on every frame, not only while a key is pressed.
+                // // Larger center legend with smaller alternate labels in a fixed 3x3 grid.
                 val hasCornerActions = key.kind == "normal" && key.directionalEnabled &&
                     key.directionalOutputs.values.any { it.isNotBlank() }
-
                 if (hasCornerActions && swipeConfig.showDirectionalHints) {
+                    val centerLabel = if (key.value.length == 1 && key.value[0].isLetter() && shifted) key.value.uppercase() else key.label
                     val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = theme.textColor
+                        color = key.mainLabelColor ?: theme.textColor
                         textAlign = Paint.Align.CENTER
-                        textSize = (22f * density).coerceAtLeast(16f)
-                        typeface = android.graphics.Typeface.DEFAULT
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        textSize = (key.mainLabelSizeSp * density).coerceAtMost(rect.height() * 0.48f)
                     }
                     val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = theme.secondaryTextColor
+                        color = key.cornerLabelColor ?: theme.secondaryTextColor
                         textAlign = Paint.Align.CENTER
-                        textSize = (12f * density).coerceAtLeast(9f)
                         typeface = android.graphics.Typeface.DEFAULT
+                        textSize = (key.cornerLabelSizeSp * density).coerceAtMost(rect.height() * 0.22f)
                     }
-
-                    val centerLabel = if (
-                        key.value.length == 1 && key.value[0].isLetter() && shifted
-                    ) key.value.uppercase() else key.label
-                    val centerBaseline = rect.centerY() -
-                        (centerPaint.ascent() + centerPaint.descent()) / 2f
+                    val centerBaseline = rect.centerY() - (centerPaint.ascent() + centerPaint.descent()) / 2f
                     canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
-
-                    val insetX = 9f * density
-                    val insetY = 7f * density
+                    val xInset = rect.width() / 6f
+                    val yInset = rect.height() / 6f
+                    val topBase = rect.top + yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
+                    val sideBase = rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
+                    val bottomBase = rect.bottom - yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
                     val positions = mapOf(
-                        "up_left" to (rect.left + insetX to rect.top + insetY - cornerPaint.ascent()),
-                        "up" to (rect.centerX() to rect.top + insetY - cornerPaint.ascent()),
-                        "up_right" to (rect.right - insetX to rect.top + insetY - cornerPaint.ascent()),
-                        "left" to (rect.left + insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
-                        "right" to (rect.right - insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
-                        "down_left" to (rect.left + insetX to rect.bottom - insetY - cornerPaint.descent()),
-                        "down" to (rect.centerX() to rect.bottom - insetY - cornerPaint.descent()),
-                        "down_right" to (rect.right - insetX to rect.bottom - insetY - cornerPaint.descent())
+                        "up_left" to (rect.left + xInset to topBase), "up" to (rect.centerX() to topBase),
+                        "up_right" to (rect.right - xInset to topBase), "left" to (rect.left + xInset to sideBase),
+                        "right" to (rect.right - xInset to sideBase), "down_left" to (rect.left + xInset to bottomBase),
+                        "down" to (rect.centerX() to bottomBase), "down_right" to (rect.right - xInset to bottomBase)
                     )
                     positions.forEach { (direction, position) ->
                         val output = key.directionalOutputs[direction].orEmpty()
                         if (output.isNotBlank()) {
                             val legend = when (output) {
-                                "@space" -> "␣"
-                                "@backspace" -> "⌫"
-                                "@enter" -> "↵"
-                                "@shift" -> "⇧"
-                                "@symbols" -> "☷"
-                                "@switch_layout" -> "⇄"
-                                "@tab" -> "⇥"
-                                "@select_all" -> "ALL"
-                                "@copy" -> "COPY"
-                                "@paste" -> "PASTE"
+                                "@space" -> "␣"; "@backspace" -> "⌫"; "@enter" -> "↵"; "@shift" -> "⇧"
+                                "@symbols" -> "☷"; "@switch_layout" -> "⇄"; "@tab" -> "⇥"
+                                "@select_all" -> "ALL"; "@copy" -> "COPY"; "@paste" -> "PASTE"
                                 else -> output.take(3)
                             }
                             canvas.drawText(legend, position.first, position.second, cornerPaint)
@@ -802,13 +829,8 @@ class KeyCraftKeyboardView(
                     paint.textSize = if (isPcFull) {
                         if (label.length > 3 || pcConfig.compactLabels) minOf(11f * density, rowHeight * 0.34f)
                         else minOf(15f * density, rowHeight * 0.44f)
-                    } else when {
-                        label.length > 3 -> 25f * density
-                        label.length > 1 -> 31f * density
-                        else -> 40f * density
-                    }
-                    val baseline = rect.centerY() -
-                        (paint.ascent() + paint.descent()) / 2
+                    } else when { label.length > 3 -> 25f * density; label.length > 1 -> 31f * density; else -> 40f * density }
+                    val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
                     canvas.drawText(label, rect.centerX(), baseline, paint)
                 }
                 boxes += rect to key
@@ -1098,7 +1120,7 @@ class KeyCraftKeyboardView(
                         invalidate()
                     }
                 }
-                if (!glideRecognized && key != null && key.kind == "normal" && key.directionalEnabled && swipeConfig.enabled) {
+                if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -1175,7 +1197,7 @@ class KeyCraftKeyboardView(
 
                 // Handle a very quick flick even if Android did not deliver a MOVE
                 // event at the exact recognition threshold.
-                if (!wasGesture && key != null && key.kind == "normal" && key.directionalEnabled &&
+                if (!wasGesture && key != null && key.directionalEnabled &&
                     swipeConfig.enabled && elapsed <= swipeConfig.maximumGestureDurationMs
                 ) {
                     val dx = event.x - downX
@@ -1203,7 +1225,7 @@ class KeyCraftKeyboardView(
                 invalidate()
 
                 if (key != null) {
-                    if (finalGesture && key.kind == "normal") {
+                    if (finalGesture) {
                         val output = finalOutput
                         if (output != null) {
                             // Flick = one character. Swipe-and-hold = repeats until release.

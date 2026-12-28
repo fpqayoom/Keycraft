@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,9 +40,18 @@ private val Violet = Color(0xFF8B5CF6)
 private val Cyan = Color(0xFF22D3EE)
 
 class MainActivity : ComponentActivity() {
+    private var previewRefreshToken by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        previewRefreshToken++
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Import existing user layouts before the IME or editor reads the active layout.
+        UniversalLayoutMigration.migrateIfNeeded(applicationContext)
 
         setContent {
             MaterialTheme(
@@ -53,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 KeyCraftHome(
+                    previewRefreshToken = previewRefreshToken,
                     onEnable = {
                         startActivity(
                             Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
@@ -73,12 +84,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun KeyCraftHome(
+    previewRefreshToken: Int,
     onEnable: () -> Unit,
     onChoose: () -> Unit
 ) {
 
-    var showLayoutStudio by remember { mutableStateOf(false) }
-    var showAdvancedKeyEditor by remember { mutableStateOf(false) }
+    var showUniversalLayoutEditor by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showSmartTyping by remember { mutableStateOf(false) }
@@ -86,12 +97,6 @@ private fun KeyCraftHome(
     var showBackupRestore by remember { mutableStateOf(false) }
     var showGestureStudio by remember { mutableStateOf(false) }
     var showProductivityStudio by remember { mutableStateOf(false) }
-    var showPcLayoutBuilder by remember { mutableStateOf(false) }
-
-    if (showPcLayoutBuilder) {
-        PcLayoutBuilderScreen(onBack = { showPcLayoutBuilder = false; showLayoutStudio = true })
-        return
-    }
 
     if (showProductivityStudio) {
         TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
@@ -127,17 +132,8 @@ private fun KeyCraftHome(
         return
     }
 
-    if (showAdvancedKeyEditor) {
-        AdvancedKeyEditorScreen(onBack = { showAdvancedKeyEditor = false; showLayoutStudio = true })
-        return
-    }
-
-    if (showLayoutStudio) {
-        LayoutStudioScreen(
-            onBack = { showLayoutStudio = false },
-            onAdvancedEdit = { showLayoutStudio = false; showAdvancedKeyEditor = true },
-            onPcBuilder = { showLayoutStudio = false; showPcLayoutBuilder = true }
-        )
+    if (showUniversalLayoutEditor) {
+        UniversalLayoutEditorScreen(onBack = { showUniversalLayoutEditor = false })
         return
     }
 
@@ -215,7 +211,7 @@ private fun KeyCraftHome(
                 )
             }
 
-            KeyboardPreview()
+            KeyboardPreview(previewRefreshToken)
 
             ActionCard(
                 icon = {
@@ -262,7 +258,7 @@ private fun KeyCraftHome(
                     icon = Icons.Default.Tune,
                     title = "Layout Studio",
                     subtitle = "Design keys",
-                    onClick = { showLayoutStudio = true }
+                    onClick = { showUniversalLayoutEditor = true }
                 )
                 FeatureTile(
                     modifier = Modifier.weight(1f),
@@ -324,75 +320,123 @@ private fun KeyCraftHome(
 }
 
 @Composable
-private fun KeyboardPreview() {
+private fun KeyboardPreview(refreshToken: Int) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Prefer the selected active layout. If none is selected, show the most
+    // recently saved layout instead of presenting a misleading default.
+    val savedLayout = remember(context, refreshToken) {
+        UnifiedKeyboardStore.active(context) ?: UnifiedKeyboardStore.all(context).lastOrNull()
+    }
+    val rows = savedLayout?.defaultLayer()?.rows.orEmpty()
 
     Column(
         Modifier
             .fillMaxWidth()
             .background(Panel, RoundedCornerShape(22.dp))
             .padding(12.dp),
-
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Preview",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    savedLayout?.name ?: "Default keyboard",
+                    color = Color(0xFF9AA5C0),
+                    fontSize = 10.sp,
+                    maxLines = 1
+                )
+            }
             Text(
-                "Preview",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Text(
-                "DARK / NEON",
+                if (savedLayout != null) "SAVED LAYOUT" else "DARK / NEON",
                 color = Cyan,
                 fontSize = 10.sp
             )
         }
 
-        listOf(
-            "QWERTYUIOP",
-            "ASDFGHJKL",
-            "⇧ZXCVBNM⌫"
-        ).forEach { row ->
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                row.forEach { ch ->
-
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .background(
-                                Color(0xFF252B43),
-                                RoundedCornerShape(7.dp)
-                            ),
-
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            ch.toString(),
-                            color = Color.White,
-                            fontSize = 12.sp
-                        )
+        if (savedLayout == null) {
+            listOf("QWERTYUIOP", "ASDFGHJKL", "⇧ZXCVBNM⌫").forEach { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    row.forEach { ch ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .background(Color(0xFF252B43), RoundedCornerShape(7.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(ch.toString(), color = Color.White, fontSize = 12.sp)
+                        }
                     }
                 }
             }
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            PreviewKey("123", Modifier.weight(1f))
-            PreviewKey("🌐", Modifier.weight(1f))
-            PreviewKey("space", Modifier.weight(5f))
-            PreviewKey("↵", Modifier.weight(1f), true)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PreviewKey("123", Modifier.weight(1f))
+                PreviewKey("🌐", Modifier.weight(1f))
+                PreviewKey("space", Modifier.weight(5f))
+                PreviewKey("↵", Modifier.weight(1f), true)
+            }
+        } else if (rows.isEmpty() || rows.all { it.isEmpty() }) {
+            Text(
+                "This saved layout is empty. Add keys in Layout Studio.",
+                color = Color(0xFFADB5CA),
+                fontSize = 12.sp
+            )
+        } else {
+            rows.filter { it.isNotEmpty() }.forEach { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    row.forEach { key ->
+                        Box(
+                            Modifier.weight(key.widthWeight.coerceIn(0.25f, 8f))
+                                .height((54f * key.heightWeight.coerceIn(0.75f, 1.5f)).dp)
+                                .background(Color(savedLayout.keyColor), RoundedCornerShape(7.dp))
+                                .padding(3.dp)
+                        ) {
+                            val positions = listOf(
+                                UnifiedSwipeDirection.UP_LEFT, UnifiedSwipeDirection.UP, UnifiedSwipeDirection.UP_RIGHT,
+                                UnifiedSwipeDirection.LEFT, null, UnifiedSwipeDirection.RIGHT,
+                                UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN, UnifiedSwipeDirection.DOWN_RIGHT
+                            )
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                                positions.chunked(3).forEach { previewRow ->
+                                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        previewRow.forEach { direction ->
+                                            val output = if (direction == null) key.output else key.directionalOutputs[direction]
+                                            val label = output?.let { LegacyKeyOutputCodec.encode(it) }?.let {
+                                                when { it.startsWith("@") -> it.removePrefix("@").take(3); it.startsWith("pc:") -> it.removePrefix("pc:").take(3); else -> it.take(3) }
+                                            }.orEmpty()
+                                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                                if (direction == null) Text(key.label, color = Color(savedLayout.mainLabelColor),
+                                                    fontSize = (savedLayout.mainLabelSizeSp * 0.48f).coerceIn(9f,18f).sp,
+                                                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                                else if (label.isNotBlank()) Text(label, color = Color(savedLayout.cornerLabelColor),
+                                                    fontSize = (savedLayout.cornerLabelSizeSp * 0.48f).coerceIn(5f,9f).sp,
+                                                    maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
