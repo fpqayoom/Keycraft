@@ -403,21 +403,38 @@ private fun KeyboardPreview(refreshToken: Int) {
                 ) {
                     row.forEach { key ->
                         Box(
-                            Modifier
-                                .weight(key.widthWeight.coerceIn(0.25f, 8f))
-                                .height((34f * key.heightWeight.coerceIn(0.75f, 1.5f)).dp)
-                                .background(Color(0xFF252B43), RoundedCornerShape(7.dp)),
-                            contentAlignment = Alignment.Center
+                            Modifier.weight(key.widthWeight.coerceIn(0.25f, 8f))
+                                .height((54f * key.heightWeight.coerceIn(0.75f, 1.5f)).dp)
+                                .background(Color(savedLayout.keyColor), RoundedCornerShape(7.dp))
+                                .padding(3.dp)
                         ) {
-                            Text(
-                                key.label,
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                softWrap = false
+                            val positions = listOf(
+                                UnifiedSwipeDirection.UP_LEFT, UnifiedSwipeDirection.UP, UnifiedSwipeDirection.UP_RIGHT,
+                                UnifiedSwipeDirection.LEFT, null, UnifiedSwipeDirection.RIGHT,
+                                UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN, UnifiedSwipeDirection.DOWN_RIGHT
                             )
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                                positions.chunked(3).forEach { previewRow ->
+                                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        previewRow.forEach { direction ->
+                                            val output = if (direction == null) key.output else key.directionalOutputs[direction]
+                                            val label = output?.let { LegacyKeyOutputCodec.encode(it) }?.let {
+                                                when { it.startsWith("@") -> it.removePrefix("@").take(3); it.startsWith("pc:") -> it.removePrefix("pc:").take(3); else -> it.take(3) }
+                                            }.orEmpty()
+                                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                                if (direction == null) Text(key.label, color = Color(savedLayout.mainLabelColor),
+                                                    fontSize = (savedLayout.mainLabelSizeSp * 0.48f).coerceIn(9f,18f).sp,
+                                                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                                else if (label.isNotBlank()) Text(label, color = Color(savedLayout.cornerLabelColor),
+                                                    fontSize = (savedLayout.cornerLabelSizeSp * 0.48f).coerceIn(5f,9f).sp,
+                                                    maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
+                    }                    }
                 }
             }
         }
