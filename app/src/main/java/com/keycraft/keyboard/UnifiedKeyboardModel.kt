@@ -200,7 +200,7 @@ data class UnifiedKeyboardLayout(
     fun isStructurallyValid(): Boolean {
         if (id.isBlank() || name.isBlank() || name.length > 80 || layers.isEmpty()) return false
         if (!mainLabelSizeSp.isFinite() || mainLabelSizeSp !in 14f..36f) return false
-        if (!cornerLabelSizeSp.isFinite() || cornerLabelSizeSp !in 6f..18f) return false
+        if (!cornerLabelSizeSp.isFinite() || cornerLabelSizeSp !in 6f..38f) return false
         if (layers.size > 16 || layers.count { it.id == defaultLayerId } != 1) return false
         if (layers.any { it.id.isBlank() || it.name.isBlank() || it.name.length > 48 || it.rows.size > 128 }) return false
         if (layers.map { it.id }.toSet().size != layers.size) return false

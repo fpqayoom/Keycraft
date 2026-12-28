@@ -170,22 +170,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) }) { Text("Import") }
             }
             Text("Long-press a key and drag it to another position. Tap a key to edit it.", color = Color(0xFFADB5CA), fontSize = 12.sp)
-            val appearance = layout ?: ensureLayout()
-            Column(Modifier.fillMaxWidth().background(UniversalPanel, RoundedCornerShape(14.dp)).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("KEY APPEARANCE", color = UniversalCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Main key label size", color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                    Text("${appearance.mainLabelSizeSp.toInt()} sp", color = UniversalCyan, fontSize = 11.sp)
-                }
-                Slider(value = appearance.mainLabelSizeSp, onValueChange = { update(appearance.copy(mainLabelSizeSp = it)) }, valueRange = 14f..36f)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Corner label size", color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                    Text("${appearance.cornerLabelSizeSp.toInt()} sp", color = UniversalCyan, fontSize = 11.sp)
-                }
-                Slider(value = appearance.cornerLabelSizeSp, onValueChange = { update(appearance.copy(cornerLabelSizeSp = it)) }, valueRange = 6f..18f)
-                Text("Key color", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0xFF252B43.toInt(),0xFF171717.toInt(),0xFF713DE3.toInt(),0xFF087EAD.toInt(),0xFF16866A.toInt(),0xFFE45B86.toInt(),0xFFFF9F43.toInt(),0xFFFFFFFF.toInt()).forEach { color ->
                         Box(Modifier.weight(1f).height(27.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(keyColor = color)) })
                     }

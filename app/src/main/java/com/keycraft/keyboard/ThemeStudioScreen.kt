@@ -47,6 +47,16 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
     var hexInput by remember { mutableStateOf("#713DE3") }
     var saved by remember { mutableStateOf(KeyboardThemeStore.savedThemes(context)) }
     var message by remember { mutableStateOf("") }
+    var activeLayout by remember { mutableStateOf(UnifiedKeyboardStore.active(context)) }
+
+    fun updateLayoutAppearance(next: UnifiedKeyboardLayout) {
+        if (UnifiedKeyboardStore.save(context, next)) {
+            activeLayout = next
+            message = "Universal key appearance saved"
+        } else {
+            message = "Could not save key appearance. Select a custom layout first."
+        }
+    }
 
     val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri!=null) {
@@ -82,6 +92,33 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
             }
 
             ThemePreview(theme)
+
+            ThemeSection("UNIVERSAL KEY APPEARANCE","Set key label sizes and colors for your active layout") {
+                val appearance = activeLayout
+                if (appearance == null) {
+                    Text("Create or activate a universal layout in Layout Studio first.", color = Color(0xFF9BA5C0), fontSize = 12.sp)
+                } else {
+                    ThemeSlider("Main key label size", "${appearance.mainLabelSizeSp.toInt()} sp",
+                        appearance.mainLabelSizeSp, 14f, 36f) {
+                        updateLayoutAppearance(appearance.copy(mainLabelSizeSp = it))
+                    }
+                    ThemeSlider("Corner label size", "${appearance.cornerLabelSizeSp.toInt()} sp",
+                        appearance.cornerLabelSizeSp, 6f, 38f) {
+                        updateLayoutAppearance(appearance.copy(cornerLabelSizeSp = it))
+                    }
+                    ThemeColorPicker("Universal key color", appearance.keyColor) {
+                        updateLayoutAppearance(appearance.copy(keyColor = it))
+                    }
+                    ThemeColorPicker("Main key label color", appearance.mainLabelColor) {
+                        updateLayoutAppearance(appearance.copy(mainLabelColor = it))
+                    }
+                    ThemeColorPicker("Corner label color", appearance.cornerLabelColor) {
+                        updateLayoutAppearance(appearance.copy(cornerLabelColor = it))
+                    }
+                    Text("These settings are saved with the active layout and appear in its keyboard preview.",
+                        color = Color(0xFF9BA5C0), fontSize = 11.sp)
+                }
+            }
 
             ThemeSection("NAME YOUR THEME","Give your design a name") {
                 OutlinedTextField(
