@@ -158,7 +158,9 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             SettingsSection("KEY REPEAT", "Hold a key to keep typing") {
                 SettingSwitch("Hold-to-repeat", "Repeat letters, space and backspace while held",
                     config.keyRepeatEnabled) { update { c -> c.copy(keyRepeatEnabled = it) } }
-                SettingSwitch("Repeat directional outputs", "Keep swiping toward a corner and hold to repeat its assigned character",
+                SettingSwitch("Continuous directional movement", "While holding a key, move into another direction to trigger that direction once immediately",
+                    config.continuousDirectionalEnabled) { update { c -> c.copy(continuousDirectionalEnabled = it) } }
+                SettingSwitch("Repeat directional outputs", "Repeat the current direction while you keep holding in that direction; independent of normal key repeat",
                     config.directionalRepeatEnabled) { update { c -> c.copy(directionalRepeatEnabled = it) } }
                 SettingSlider(
                     "Repeat start delay", "${config.repeatStartDelayMs} ms",

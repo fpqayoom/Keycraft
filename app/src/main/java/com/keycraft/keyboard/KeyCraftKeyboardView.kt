@@ -99,6 +99,9 @@ class KeyCraftKeyboardView(
     private var repeatRunnable: Runnable? = null
     private var repeatCount = 0
     private var gestureRecognized = false
+    private var directionalSegmentX = 0f
+    private var directionalSegmentY = 0f
+    private var directionalActionDispatched = false
     private var activeDirectionalOutput: String? = null
     private var activeDirection: SwipeDirection? = null
     private var toneGenerator: ToneGenerator? = null
@@ -397,7 +400,7 @@ class KeyCraftKeyboardView(
     }
 
     private fun startDirectionalRepeat(output: String) {
-        if (!swipeConfig.keyRepeatEnabled || !swipeConfig.directionalRepeatEnabled) return
+        if (!swipeConfig.directionalRepeatEnabled) return
         if (!swipeConfig.keyPopupEnabled && !swipeConfig.repeatWhenPopupHidden) return
         cancelRepeat()
         repeatCount = 0
@@ -1054,6 +1057,10 @@ class KeyCraftKeyboardView(
             performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         }
 
+        if (swipeConfig.continuousDirectionalEnabled && output != null) {
+            performDirectionalAction(output)
+            directionalActionDispatched = true
+        }
         if (output != null && swipeConfig.directionalRepeatEnabled && canRepeatDirectionalAction(output)) {
             startDirectionalRepeat(output)
         }
@@ -1097,6 +1104,9 @@ class KeyCraftKeyboardView(
                 pressedKey = if (pressedSuggestion == null && !clipboardButtonPressed)
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
+                directionalSegmentX = event.x
+                directionalSegmentY = event.y
+                directionalActionDispatched = false
                 longPressTriggered = false
                 cancelKeyLongPress()
                 glidePath.clear()
@@ -1156,25 +1166,60 @@ class KeyCraftKeyboardView(
                     if (glideRecognized) invalidate()
                 }
                 if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
                     val elapsed = android.os.SystemClock.uptimeMillis() - downAt
 
-                    // A swipe must begin within the configured recognition window.
-                    // Once recognized, the finger may remain down for continuous repeat.
-                    if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
-                        distance >= threshold
-                    ) {
-                        cancelKeyLongPress()
-                        gestureRecognized = true
-                        cancelRepeat()
-                    }
+                    if (swipeConfig.continuousDirectionalEnabled) {
+                        val totalDx = event.x - downX
+                        val totalDy = event.y - downY
+                        val totalDistance = kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()).toFloat()
 
-                    if (gestureRecognized) {
-                        val (direction, output) = resolveDirectionalOutput(key, dx, dy)
-                        activateDirectionalOutput(key, direction, output)
+                        // The first direction is recognized relative to touch-down.
+                        if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
+                            totalDistance >= threshold
+                        ) {
+                            cancelKeyLongPress()
+                            gestureRecognized = true
+                            cancelRepeat()
+                            directionalSegmentX = downX
+                            directionalSegmentY = downY
+                        }
+
+                        // After each direction fires, begin a fresh segment at the
+                        // current point. This lets the user turn Up -> Right -> Down
+                        // -> Left without lifting their finger.
+                        if (gestureRecognized) {
+                            val segmentDx = event.x - directionalSegmentX
+                            val segmentDy = event.y - directionalSegmentY
+                            val segmentDistance = kotlin.math.hypot(
+                                segmentDx.toDouble(), segmentDy.toDouble()
+                            ).toFloat()
+                            if (segmentDistance >= threshold) {
+                                val (direction, output) = resolveDirectionalOutput(key, segmentDx, segmentDy)
+                                if (direction != activeDirection || output != activeDirectionalOutput) {
+                                    activateDirectionalOutput(key, direction, output)
+                                    directionalSegmentX = event.x
+                                    directionalSegmentY = event.y
+                                }
+                            }
+                        }
+                    } else {
+                        // Original single-direction swipe behavior remains available
+                        // when continuous directional movement is switched off.
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                        if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
+                            distance >= threshold
+                        ) {
+                            cancelKeyLongPress()
+                            gestureRecognized = true
+                            cancelRepeat()
+                        }
+                        if (gestureRecognized) {
+                            val (direction, output) = resolveDirectionalOutput(key, dx, dy)
+                            activateDirectionalOutput(key, direction, output)
+                        }
                     }
                 }
                 return true
@@ -1292,9 +1337,18 @@ class KeyCraftKeyboardView(
                     if (finalGesture) {
                         val output = finalOutput
                         if (output != null) {
-                            // Flick = one character. Swipe-and-hold = repeats until release.
-                            if (!repeated) performDirectionalAction(output)
-                        } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated) {
+                            if (swipeConfig.continuousDirectionalEnabled) {
+                                if (!directionalActionDispatched) {
+                                    performDirectionalAction(output)
+                                    directionalActionDispatched = true
+                                }
+                            } else if (!repeated) {
+                                // Legacy mode: dispatch the selected direction on release.
+                                performDirectionalAction(output)
+                            }
+                        } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated &&
+                            !directionalActionDispatched
+                        ) {
                             sendKey(key)
                         }
                         performClick()
@@ -1343,6 +1397,7 @@ class KeyCraftKeyboardView(
                 glidePoints.clear()
                 glideRecognized = false
                 repeatCount = 0
+                directionalActionDispatched = false
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null
