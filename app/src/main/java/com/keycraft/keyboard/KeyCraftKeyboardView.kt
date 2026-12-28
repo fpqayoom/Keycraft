@@ -219,41 +219,6 @@ class KeyCraftKeyboardView(
     private fun canRepeatDirectionalAction(action: String): Boolean =
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste", "@undo", "@redo", "@clipboard", "@switch_language")
         
-    /* legacy directional dispatcher retained below */ 
-    private fun legacyPerformDirectionalAction(action: String) {
-        when (action) {
-            "@space" -> sendCharacter(" ")
-            "@backspace" -> {
-                playKeyFeedback()
-                dispatch(KeyboardAction.Backspace)
-            }
-            "@enter" -> {
-                playKeyFeedback()
-                dispatch(KeyboardAction.Enter)
-            }
-            "@shift" -> {
-                playKeyFeedback()
-                shifted = !shifted
-                invalidate()
-            }
-            "@symbols" -> {
-                playKeyFeedback()
-                symbols = !symbols
-                invalidate()
-            }
-            "@switch_layout" -> {
-                playKeyFeedback()
-                dispatch(KeyboardAction.SwitchLayout)
-                invalidate()
-            }
-            "@tab" -> { playKeyFeedback(); dispatch(KeyboardAction.Tab) }
-            "@select_all" -> { playKeyFeedback(); dispatch(KeyboardAction.SelectAll) }
-            "@copy" -> { playKeyFeedback(); dispatch(KeyboardAction.Copy) }
-            "@paste" -> { playKeyFeedback(); dispatch(KeyboardAction.Paste) }
-            else -> sendCharacter(if (shifted) action.uppercase() else action)
-        }
-    }
-
     private fun sendKey(key: Key) {
         if (key.value.startsWith("@")) {
             performDirectionalAction(key.value)
