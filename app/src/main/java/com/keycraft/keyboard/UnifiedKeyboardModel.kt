@@ -183,7 +183,12 @@ data class UnifiedKeyboardLayout(
     val layers: List<UnifiedKeyboardLayer>,
     val defaultLayerId: String,
     val languageTag: String? = null,
-    val builtIn: Boolean = false
+    val builtIn: Boolean = false,
+    val mainLabelSizeSp: Float = 22f,
+    val cornerLabelSizeSp: Float = 10f,
+    val keyColor: Int = 0xFF252B43.toInt(),
+    val mainLabelColor: Int = 0xFFF7F7FF.toInt(),
+    val cornerLabelColor: Int = 0xFFB8C4E8.toInt()
 ) {
     fun defaultLayer(): UnifiedKeyboardLayer? =
         layers.firstOrNull { it.id == defaultLayerId } ?: layers.firstOrNull()
@@ -194,6 +199,8 @@ data class UnifiedKeyboardLayout(
      */
     fun isStructurallyValid(): Boolean {
         if (id.isBlank() || name.isBlank() || name.length > 80 || layers.isEmpty()) return false
+        if (!mainLabelSizeSp.isFinite() || mainLabelSizeSp !in 14f..36f) return false
+        if (!cornerLabelSizeSp.isFinite() || cornerLabelSizeSp !in 6f..18f) return false
         if (layers.size > 16 || layers.count { it.id == defaultLayerId } != 1) return false
         if (layers.any { it.id.isBlank() || it.name.isBlank() || it.name.length > 48 || it.rows.size > 128 }) return false
         if (layers.map { it.id }.toSet().size != layers.size) return false

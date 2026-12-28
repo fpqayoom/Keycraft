@@ -44,7 +44,12 @@ private data class Key(
     val gapBefore: Float = 0f,
     val heightScale: Float = 1f,
     val directionalOutputs: Map<String, String> = emptyMap(),
-    val directionalEnabled: Boolean = true
+    val directionalEnabled: Boolean = true,
+    val mainLabelSizeSp: Float = 22f,
+    val cornerLabelSizeSp: Float = 10f,
+    val keyColor: Int? = null,
+    val mainLabelColor: Int? = null,
+    val cornerLabelColor: Int? = null
 )
 
 class KeyCraftKeyboardView(
@@ -438,7 +443,12 @@ class KeyCraftKeyboardView(
                         heightScale = item.heightWeight.coerceIn(0.7f, 1.4f),
                         directionalOutputs = item.directionalOutputs.mapKeys { it.key.wireName }
                             .mapValues { LegacyKeyOutputCodec.encode(it.value) },
-                        directionalEnabled = item.directionalEnabled
+                        directionalEnabled = item.directionalEnabled,
+                        mainLabelSizeSp = universal.mainLabelSizeSp,
+                        cornerLabelSizeSp = universal.cornerLabelSizeSp,
+                        keyColor = universal.keyColor,
+                        mainLabelColor = universal.mainLabelColor,
+                        cornerLabelColor = universal.cornerLabelColor
                     )
                 }
             }
@@ -755,7 +765,8 @@ class KeyCraftKeyboardView(
                     val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
                     canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
                 }
-                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else keyPaint)
+                val normalFill = if (key.keyColor != null) Paint(keyPaint).apply { color = key.keyColor } else keyPaint
+                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else normalFill)
                 if (theme.borderWidthDp > 0f) {
                     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -771,59 +782,43 @@ class KeyCraftKeyboardView(
                     shifted
                 ) key.value.uppercase() else key.label
 
-                // Gboard-style permanent corner legends: the tap character stays
-                // centered while alternate actions are printed at fixed positions.
-                // This is drawn on every frame, not only while a key is pressed.
+                // // Larger center legend with smaller alternate labels in a fixed 3x3 grid.
                 val hasCornerActions = key.kind == "normal" && key.directionalEnabled &&
                     key.directionalOutputs.values.any { it.isNotBlank() }
-
                 if (hasCornerActions && swipeConfig.showDirectionalHints) {
+                    val centerLabel = if (key.value.length == 1 && key.value[0].isLetter() && shifted) key.value.uppercase() else key.label
                     val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = theme.textColor
+                        color = key.mainLabelColor ?: theme.textColor
                         textAlign = Paint.Align.CENTER
-                        textSize = (22f * density).coerceAtLeast(16f)
-                        typeface = android.graphics.Typeface.DEFAULT
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        textSize = (key.mainLabelSizeSp * density).coerceAtMost(rect.height() * 0.48f)
                     }
                     val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = theme.secondaryTextColor
+                        color = key.cornerLabelColor ?: theme.secondaryTextColor
                         textAlign = Paint.Align.CENTER
-                        textSize = (12f * density).coerceAtLeast(9f)
                         typeface = android.graphics.Typeface.DEFAULT
+                        textSize = (key.cornerLabelSizeSp * density).coerceAtMost(rect.height() * 0.22f)
                     }
-
-                    val centerLabel = if (
-                        key.value.length == 1 && key.value[0].isLetter() && shifted
-                    ) key.value.uppercase() else key.label
-                    val centerBaseline = rect.centerY() -
-                        (centerPaint.ascent() + centerPaint.descent()) / 2f
+                    val centerBaseline = rect.centerY() - (centerPaint.ascent() + centerPaint.descent()) / 2f
                     canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
-
-                    val insetX = 9f * density
-                    val insetY = 7f * density
+                    val xInset = rect.width() / 6f
+                    val yInset = rect.height() / 6f
+                    val topBase = rect.top + yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
+                    val sideBase = rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
+                    val bottomBase = rect.bottom - yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
                     val positions = mapOf(
-                        "up_left" to (rect.left + insetX to rect.top + insetY - cornerPaint.ascent()),
-                        "up" to (rect.centerX() to rect.top + insetY - cornerPaint.ascent()),
-                        "up_right" to (rect.right - insetX to rect.top + insetY - cornerPaint.ascent()),
-                        "left" to (rect.left + insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
-                        "right" to (rect.right - insetX to rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f),
-                        "down_left" to (rect.left + insetX to rect.bottom - insetY - cornerPaint.descent()),
-                        "down" to (rect.centerX() to rect.bottom - insetY - cornerPaint.descent()),
-                        "down_right" to (rect.right - insetX to rect.bottom - insetY - cornerPaint.descent())
+                        "up_left" to (rect.left + xInset to topBase), "up" to (rect.centerX() to topBase),
+                        "up_right" to (rect.right - xInset to topBase), "left" to (rect.left + xInset to sideBase),
+                        "right" to (rect.right - xInset to sideBase), "down_left" to (rect.left + xInset to bottomBase),
+                        "down" to (rect.centerX() to bottomBase), "down_right" to (rect.right - xInset to bottomBase)
                     )
                     positions.forEach { (direction, position) ->
                         val output = key.directionalOutputs[direction].orEmpty()
                         if (output.isNotBlank()) {
                             val legend = when (output) {
-                                "@space" -> "␣"
-                                "@backspace" -> "⌫"
-                                "@enter" -> "↵"
-                                "@shift" -> "⇧"
-                                "@symbols" -> "☷"
-                                "@switch_layout" -> "⇄"
-                                "@tab" -> "⇥"
-                                "@select_all" -> "ALL"
-                                "@copy" -> "COPY"
-                                "@paste" -> "PASTE"
+                                "@space" -> "␣"; "@backspace" -> "⌫"; "@enter" -> "↵"; "@shift" -> "⇧"
+                                "@symbols" -> "☷"; "@switch_layout" -> "⇄"; "@tab" -> "⇥"
+                                "@select_all" -> "ALL"; "@copy" -> "COPY"; "@paste" -> "PASTE"
                                 else -> output.take(3)
                             }
                             canvas.drawText(legend, position.first, position.second, cornerPaint)
@@ -834,13 +829,8 @@ class KeyCraftKeyboardView(
                     paint.textSize = if (isPcFull) {
                         if (label.length > 3 || pcConfig.compactLabels) minOf(11f * density, rowHeight * 0.34f)
                         else minOf(15f * density, rowHeight * 0.44f)
-                    } else when {
-                        label.length > 3 -> 25f * density
-                        label.length > 1 -> 31f * density
-                        else -> 40f * density
-                    }
-                    val baseline = rect.centerY() -
-                        (paint.ascent() + paint.descent()) / 2
+                    } else when { label.length > 3 -> 25f * density; label.length > 1 -> 31f * density; else -> 40f * density }
+                    val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
                     canvas.drawText(label, rect.centerX(), baseline, paint)
                 }
                 boxes += rect to key

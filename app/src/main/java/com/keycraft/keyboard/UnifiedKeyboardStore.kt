@@ -186,6 +186,11 @@ object UnifiedKeyboardStore {
             .put("defaultLayerId", layout.defaultLayerId)
             .put("languageTag", layout.languageTag ?: JSONObject.NULL)
             .put("builtIn", layout.builtIn)
+            .put("mainLabelSizeSp", layout.mainLabelSizeSp.toDouble())
+            .put("cornerLabelSizeSp", layout.cornerLabelSizeSp.toDouble())
+            .put("keyColor", layout.keyColor)
+            .put("mainLabelColor", layout.mainLabelColor)
+            .put("cornerLabelColor", layout.cornerLabelColor)
             .put("layers", layers)
     }
 
@@ -256,7 +261,12 @@ object UnifiedKeyboardStore {
             layers = layers,
             defaultLayerId = item.optString("defaultLayerId"),
             languageTag = language,
-            builtIn = item.optBoolean("builtIn", false)
+            builtIn = item.optBoolean("builtIn", false),
+            mainLabelSizeSp = item.optDouble("mainLabelSizeSp", 22.0).toFloat(),
+            cornerLabelSizeSp = item.optDouble("cornerLabelSizeSp", 10.0).toFloat(),
+            keyColor = item.optInt("keyColor", 0xFF252B43.toInt()),
+            mainLabelColor = item.optInt("mainLabelColor", 0xFFF7F7FF.toInt()),
+            cornerLabelColor = item.optInt("cornerLabelColor", 0xFFB8C4E8.toInt())
         ).takeIf { it.isStructurallyValid() }
     }.getOrNull()
 }

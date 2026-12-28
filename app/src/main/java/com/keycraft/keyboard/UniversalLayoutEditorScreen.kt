@@ -169,6 +169,39 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) }) { Text("Import") }
             }
             Text("Long-press a key and drag it to another position. Tap a key to edit it.", color = Color(0xFFADB5CA), fontSize = 12.sp)
+            val appearance = layout ?: ensureLayout()
+            Column(Modifier.fillMaxWidth().background(UniversalPanel, RoundedCornerShape(14.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("KEY APPEARANCE", color = UniversalCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Main key label size", color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    Text("${appearance.mainLabelSizeSp.toInt()} sp", color = UniversalCyan, fontSize = 11.sp)
+                }
+                Slider(value = appearance.mainLabelSizeSp, onValueChange = { update(appearance.copy(mainLabelSizeSp = it)) }, valueRange = 14f..36f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Corner label size", color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    Text("${appearance.cornerLabelSizeSp.toInt()} sp", color = UniversalCyan, fontSize = 11.sp)
+                }
+                Slider(value = appearance.cornerLabelSizeSp, onValueChange = { update(appearance.copy(cornerLabelSizeSp = it)) }, valueRange = 6f..18f)
+                Text("Key color", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0xFF252B43.toInt(),0xFF171717.toInt(),0xFF713DE3.toInt(),0xFF087EAD.toInt(),0xFF16866A.toInt(),0xFFE45B86.toInt(),0xFFFF9F43.toInt(),0xFFFFFFFF.toInt()).forEach { color ->
+                        Box(Modifier.weight(1f).height(27.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(keyColor = color)) })
+                    }
+                }
+                Text("Main label color", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0xFFF7F7FF.toInt(),0xFF22D3EE.toInt(),0xFFFFD166.toInt(),0xFF111111.toInt()).forEach { color ->
+                        Box(Modifier.weight(1f).height(24.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(mainLabelColor = color)) })
+                    }
+                }
+                Text("Corner label color", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0xFFB8C4E8.toInt(),0xFF22D3EE.toInt(),0xFFFFD166.toInt(),0xFFFFFFFF.toInt()).forEach { color ->
+                        Box(Modifier.weight(1f).height(24.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(cornerLabelColor = color)) })
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val current = ensureLayout()
@@ -229,37 +262,25 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                                     color = if (selected) UniversalAccent else UniversalKey,
                                     onClick = { selectedKeyId = key.id; editingKey = key }
                                 ) {
-                                    Column(
-                                        Modifier.fillMaxSize().padding(4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Text(key.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                                        Spacer(Modifier.height(3.dp))
+                                    Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                                         val previewPositions = listOf(
                                             UnifiedSwipeDirection.UP_LEFT, UnifiedSwipeDirection.UP, UnifiedSwipeDirection.UP_RIGHT,
                                             UnifiedSwipeDirection.LEFT, null, UnifiedSwipeDirection.RIGHT,
                                             UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN, UnifiedSwipeDirection.DOWN_RIGHT
                                         )
                                         previewPositions.chunked(3).forEach { previewRow ->
-                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                                 previewRow.forEach { direction ->
                                                     val output = if (direction == null) key.output else key.directionalOutputs[direction]
                                                     val caption = output?.let { LegacyKeyOutputCodec.encode(it) }?.let {
-                                                        when {
-                                                            it.startsWith("@") -> it.removePrefix("@").take(3)
-                                                            it.startsWith("pc:") -> it.removePrefix("pc:").take(3)
-                                                            else -> it.take(3)
-                                                        }
-                                                    } ?: "·"
-                                                    Text(
-                                                        caption,
-                                                        color = if (direction == null) Color.White else Color(0xFFB8C4E8),
-                                                        fontSize = 7.sp,
-                                                        maxLines = 1,
-                                                        modifier = Modifier.weight(1f),
-                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                                    )
+                                                        when { it.startsWith("@") -> it.removePrefix("@").take(3); it.startsWith("pc:") -> it.removePrefix("pc:").take(3); else -> it.take(3) }
+                                                    }.orEmpty()
+                                                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                                        if (direction == null) Text(key.label, color = Color(appearance.mainLabelColor), fontWeight = FontWeight.Bold,
+                                                            fontSize = (appearance.mainLabelSizeSp * 0.65f).coerceIn(12f,22f).sp, maxLines = 1)
+                                                        else if (caption.isNotBlank()) Text(caption, color = Color(appearance.cornerLabelColor),
+                                                            fontSize = (appearance.cornerLabelSizeSp * 0.65f).coerceIn(6f,12f).sp, maxLines = 1)
+                                                    }
                                                 }
                                             }
                                         }
