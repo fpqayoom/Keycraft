@@ -179,6 +179,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
             }
 
             val activeLayout = layout ?: ensureLayout()
+            val appearance = activeLayout
             val activeLayer = activeLayout.defaultLayer()
             if (activeLayer == null) {
                 Text("This layout has no editable layer.", color = Color.White)
