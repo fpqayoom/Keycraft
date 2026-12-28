@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -170,25 +169,6 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) }) { Text("Import") }
             }
             Text("Long-press a key and drag it to another position. Tap a key to edit it.", color = Color(0xFFADB5CA), fontSize = 12.sp)
-            val appearance = layout ?: ensureLayout()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0xFF252B43.toInt(),0xFF171717.toInt(),0xFF713DE3.toInt(),0xFF087EAD.toInt(),0xFF16866A.toInt(),0xFFE45B86.toInt(),0xFFFF9F43.toInt(),0xFFFFFFFF.toInt()).forEach { color ->
-                        Box(Modifier.weight(1f).height(27.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(keyColor = color)) })
-                    }
-                }
-                Text("Main label color", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0xFFF7F7FF.toInt(),0xFF22D3EE.toInt(),0xFFFFD166.toInt(),0xFF111111.toInt()).forEach { color ->
-                        Box(Modifier.weight(1f).height(24.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(mainLabelColor = color)) })
-                    }
-                }
-                Text("Corner label color", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0xFFB8C4E8.toInt(),0xFF22D3EE.toInt(),0xFFFFD166.toInt(),0xFFFFFFFF.toInt()).forEach { color ->
-                        Box(Modifier.weight(1f).height(24.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(cornerLabelColor = color)) })
-                    }
-                }
-            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val current = ensureLayout()
