@@ -371,14 +371,14 @@ class KeyCraftKeyboardView(
     private fun canRepeat(key: Key): Boolean =
         key.repeatEnabled && (key.kind == "normal" || key.value == "space" || key.value == "backspace")
 
-    private fun cancelLongPress() {
+    private fun cancelKeyLongPress() {
         longPressRunnable?.let(repeatHandler::removeCallbacks)
         longPressRunnable = null
     }
 
     private fun startLongPress(key: Key) {
         val output = key.longPressOutput?.takeIf { it.isNotBlank() } ?: return
-        cancelLongPress()
+        cancelKeyLongPress()
         val task = Runnable {
             if (pressedKey !== key || gestureRecognized || glideRecognized) return@Runnable
             longPressTriggered = true
@@ -1098,7 +1098,7 @@ class KeyCraftKeyboardView(
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
                 longPressTriggered = false
-                cancelLongPress()
+                cancelKeyLongPress()
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false
@@ -1146,7 +1146,7 @@ class KeyCraftKeyboardView(
                             if (glideRecognized) {
                                 glidePoints.add(PointF(downX, downY))
                                 cancelRepeat()
-                                cancelLongPress()
+                                cancelKeyLongPress()
                                 gestureRecognized = false
                                 activeDirectionalOutput = null
                                 showPressPopup(null)
@@ -1167,7 +1167,7 @@ class KeyCraftKeyboardView(
                     if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
                         distance >= threshold
                     ) {
-                        cancelLongPress()
+                        cancelKeyLongPress()
                         gestureRecognized = true
                         cancelRepeat()
                     }
@@ -1248,7 +1248,7 @@ class KeyCraftKeyboardView(
                 glidePoints.clear()
                 glideRecognized = false
                 animateKeyPress(key, false)
-                cancelLongPress()
+                cancelKeyLongPress()
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0
@@ -1334,7 +1334,7 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_CANCEL -> {
                 cancelRepeat()
-                cancelLongPress()
+                cancelKeyLongPress()
                 longPressTriggered = false
                 pressedKey = null
                 pressedSuggestion = null
