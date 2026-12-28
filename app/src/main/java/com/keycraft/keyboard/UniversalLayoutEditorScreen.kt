@@ -170,6 +170,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) }) { Text("Import") }
             }
             Text("Long-press a key and drag it to another position. Tap a key to edit it.", color = Color(0xFFADB5CA), fontSize = 12.sp)
+            val appearance = layout ?: ensureLayout()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0xFF252B43.toInt(),0xFF171717.toInt(),0xFF713DE3.toInt(),0xFF087EAD.toInt(),0xFF16866A.toInt(),0xFFE45B86.toInt(),0xFFFF9F43.toInt(),0xFFFFFFFF.toInt()).forEach { color ->
                         Box(Modifier.weight(1f).height(27.dp).background(Color(color), RoundedCornerShape(6.dp)).clickable { update(appearance.copy(keyColor = color)) })
