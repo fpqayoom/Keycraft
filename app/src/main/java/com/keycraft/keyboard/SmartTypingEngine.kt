@@ -241,6 +241,33 @@ object SmartTypingEngine {
      * Converts the sequence of keys crossed by a glide into likely dictionary words.
      * Low-confidence paths are rejected instead of being inserted as random letters.
      */
+    @Volatile private var spatialGlideDecoder: GlideDecoder? = null
+
+    /** Decode a glide from real touch coordinates and the current rendered key geometry. */
+    fun decodeGlidePath(
+        context: Context,
+        x: FloatArray,
+        y: FloatArray,
+        centers: Map<Char, Pair<Float, Float>>,
+        keyWidth: Float
+    ): List<String> {
+        val decoder = spatialGlideDecoder ?: synchronized(this) {
+            spatialGlideDecoder ?: GlideDecoder(
+                dictionary.split(Regex("\\s+")).filter { it.isNotBlank() }
+            ).also { spatialGlideDecoder = it }
+        }
+        val boosts = HashMap<String, Float>()
+        if (loadConfig(context).personalDictionaryEnabled) {
+            loadWords(context).forEach { boosts[it.lowercase()] = 2f }
+        }
+        if (loadConfig(context).personalizedLearningEnabled) {
+            loadFrequencies(context)?.forEach { (word, count) ->
+                boosts[word.lowercase()] = 0.5f * kotlin.math.ln(1f + count)
+            }
+        }
+        return decoder.decode(x, y, centers, keyWidth, boosts)
+    }
+
     fun decodeGlidePath(context: Context, rawPath: String): List<String> {
         val path = rawPath.lowercase().filter { it in 'a'..'z' }
             .fold(StringBuilder()) { out, ch ->

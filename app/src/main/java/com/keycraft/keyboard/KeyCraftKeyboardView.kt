@@ -1077,7 +1077,10 @@ class KeyCraftKeyboardView(
                 glideRecognized = false
                 if (swipeConfig.glideTypingEnabled && !symbols) {
                     pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
-                        ?.let { glidePath.add(it.value.lowercase()) }
+                        ?.let {
+                            glidePath.add(it.value.lowercase())
+                            glidePoints.add(PointF(event.x, event.y))
+                        }
                 }
                 gestureRecognized = false
                 activeDirection = null
@@ -1094,6 +1097,10 @@ class KeyCraftKeyboardView(
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
                 if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                    for (i in 0 until event.historySize) {
+                        glidePoints.add(PointF(event.getHistoricalX(i), event.getHistoricalY(i)))
+                    }
+                    glidePoints.add(PointF(event.x, event.y))
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -1115,10 +1122,7 @@ class KeyCraftKeyboardView(
                             }
                         }
                     }
-                    if (glideRecognized) {
-                        glidePoints.add(PointF(event.x, event.y))
-                        invalidate()
-                    }
+                    if (glideRecognized) invalidate()
                 }
                 if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
                     val dx = event.x - downX
@@ -1168,6 +1172,25 @@ class KeyCraftKeyboardView(
                 }
                 if (glideRecognized && glidePath.size >= 2) {
                     val path = glidePath.joinToString("")
+                    if (glidePoints.isEmpty() ||
+                        kotlin.math.hypot(
+                            glidePoints.last().x - event.x,
+                            glidePoints.last().y - event.y
+                        ) > 1f
+                    ) glidePoints.add(PointF(event.x, event.y))
+
+                    val letterBoxes = hitBoxes.filter { (_, candidate) ->
+                        candidate.kind == "normal" && candidate.value.length == 1 &&
+                            candidate.value[0].isLetter()
+                    }
+                    val centers = letterBoxes.groupBy { it.second.value.lowercase()[0] }
+                        .mapValues { (_, boxes) ->
+                            boxes.first().let { (rect, _) -> rect.centerX() to rect.centerY() }
+                        }
+                    val keyWidth = letterBoxes.map { it.first.width() }.average().toFloat()
+                    val x = FloatArray(glidePoints.size) { glidePoints[it].x }
+                    val y = FloatArray(glidePoints.size) { glidePoints[it].y }
+
                     cancelRepeat()
                     pressedKey = null
                     glidePath.clear()
@@ -1177,8 +1200,11 @@ class KeyCraftKeyboardView(
                     activeDirectionalOutput = null
                     showPressPopup(null)
                     playKeyFeedback()
+                    val spatial = if (centers.size >= 8 && keyWidth > 0f) {
+                        SmartTypingEngine.decodeGlidePath(context, x, y, centers, keyWidth)
+                    } else emptyList()
                     dispatch(KeyboardAction.GlideCandidates(
-                        SmartTypingEngine.decodeGlidePath(context, path)
+                        spatial.ifEmpty { SmartTypingEngine.decodeGlidePath(context, path) }
                     ))
                     invalidate()
                     performClick()
