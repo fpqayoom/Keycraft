@@ -252,9 +252,7 @@ object SmartTypingEngine {
         keyWidth: Float
     ): List<String> {
         val decoder = spatialGlideDecoder ?: synchronized(this) {
-            spatialGlideDecoder ?: GlideDecoder(
-                dictionary.split(Regex("\\s+")).filter { it.isNotBlank() }
-            ).also { spatialGlideDecoder = it }
+            spatialGlideDecoder ?: GlideDecoder(dictionary).also { spatialGlideDecoder = it }
         }
         val boosts = HashMap<String, Float>()
         if (loadConfig(context).personalDictionaryEnabled) {

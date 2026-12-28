@@ -21,7 +21,9 @@ class GlideDecoder(words: List<String>) {
                 if (keys.isEmpty() || keys.last() != c) keys.append(c)
             } else if (c != '\'' && c != '-') return null
         }
-        return if (keys.isEmpty()) null else Entry(word, keys.toString(), ln(rank + 10f))
+        // The current built-in lexicon is alphabetically ordered, not frequency-ranked.
+        // Keep its prior neutral; personal and learned-word boosts supply user-specific ranking.
+        return if (keys.isEmpty()) null else Entry(word, keys.toString(), 0f)
     }
 
     private val entries = words.mapIndexedNotNull { rank, word -> entry(word, rank) }
