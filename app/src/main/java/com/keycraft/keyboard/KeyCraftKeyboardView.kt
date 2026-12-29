@@ -88,6 +88,7 @@ class KeyCraftKeyboardView(
     private var symbols = false
     private var hitBoxes: List<Pair<RectF, Key>> = emptyList()
     private var activePreset = "QWERTY"
+    private var activePanelId: String? = null
     private var downX = 0f
     private var downY = 0f
     private var downAt = 0L
@@ -187,19 +188,13 @@ class KeyCraftKeyboardView(
      * layouts remain compatible and no migration is required.
      */
     private fun performDirectionalAction(action: String) {
-        if (action.startsWith("@panel:")) {
-            val panelId = action.removePrefix("@panel:")
-            if (CustomKeyboardPanelStore.activate(context, panelId)) {
-                cancelRepeat()
-                cancelKeyLongPress()
-                requestLayout()
-                invalidate()
-            }
-            return
-        }
-        if (action == "@main") {
-            CustomKeyboardPanelStore.activate(context, null)
+        val panelTarget = CustomKeyboardPanelStore.resolveAction(context, action)
+        if (panelTarget != null) {
+            activePanelId = panelTarget.takeUnless { it == CustomKeyboardPanelStore.MAIN_ACTION }
             cancelRepeat()
+            cancelKeyLongPress()
+            shifted = false
+            symbols = false
             requestLayout()
             invalidate()
             return
@@ -249,7 +244,7 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste", "@undo", "@redo", "@clipboard", "@switch_language")
         
     private fun sendKey(key: Key) {
-        if (key.value.startsWith("@")) {
+        if (CustomKeyboardPanelStore.resolveAction(context, key.value) != null || key.value.startsWith("@")) {
             performDirectionalAction(key.value)
             return
         }
@@ -469,7 +464,7 @@ class KeyCraftKeyboardView(
     private fun letterRows(): List<List<Key>> {
         // A selected universal layout takes priority over legacy mobile/PC presets.
         // The old layouts remain available as a fallback until Stage F migration.
-        val panelId = CustomKeyboardPanelStore.activeId(context)
+        val panelId = activePanelId
         if (panelId == CustomKeyboardPanelStore.NUMBER_PAD_ID) {
             activePreset = "UNIVERSAL"
             fun k(label: String, value: String = label, weight: Float = 1f) = Key(label, value, weight, if (value.startsWith("@")) "special" else "normal")
@@ -490,7 +485,7 @@ class KeyCraftKeyboardView(
                 listOf(Key("⌨", "@main", 1.2f, "special"))
             )
         }
-        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else UnifiedKeyboardStore.active(context)
+        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else CustomKeyboardPanelStore.mainLayout(context)
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
@@ -634,7 +629,16 @@ class KeyCraftKeyboardView(
         return rows
     }
 
+    fun showMainPanel() {
+        activePanelId = null
+        symbols = false
+        shifted = false
+        requestLayout()
+        invalidate()
+    }
+
     fun refreshKeyboard() {
+        activePanelId = null
         activePreset = LayoutStore.getActive(context).preset
         refreshFeedbackConfig()
         requestLayout()
