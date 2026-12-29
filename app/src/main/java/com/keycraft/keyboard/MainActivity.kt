@@ -97,6 +97,12 @@ private fun KeyCraftHome(
     var showBackupRestore by remember { mutableStateOf(false) }
     var showGestureStudio by remember { mutableStateOf(false) }
     var showProductivityStudio by remember { mutableStateOf(false) }
+    var showPanels by remember { mutableStateOf(false) }
+
+    if (showPanels) {
+        CustomKeyboardPanelsScreen(onBack = { showPanels = false })
+        return
+    }
 
     if (showProductivityStudio) {
         TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
@@ -283,6 +289,14 @@ private fun KeyCraftHome(
                 title = "Clipboard Manager",
                 subtitle = "Recent copied text, pinned items & cleanup",
                 onClick = { showClipboardManager = true }
+            )
+
+            FeatureTile(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Keyboard,
+                title = "Custom Keyboard Panels",
+                subtitle = "Create number, emoji and your own panels",
+                onClick = { showPanels = true }
             )
 
             FeatureTile(
