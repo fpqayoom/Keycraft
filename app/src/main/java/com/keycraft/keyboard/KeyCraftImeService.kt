@@ -361,8 +361,8 @@ class KeyCraftImeService : InputMethodService() {
         lastCommittedWord = ""
         undoOriginal = null
         undoCorrected = null
-        keyboardView?.showMainPanel()
         keyboardView?.refreshKeyboard()
+        keyboardView?.showMainPanel()
         applyFloatingWindow()
         updateSuggestions()
     }

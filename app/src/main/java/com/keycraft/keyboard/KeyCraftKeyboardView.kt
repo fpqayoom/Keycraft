@@ -630,7 +630,7 @@ class KeyCraftKeyboardView(
     }
 
     fun showMainPanel() {
-        activePanelId = null
+        activePanelId = CustomKeyboardPanelStore.defaultPanelId(context)
         symbols = false
         shifted = false
         requestLayout()
@@ -638,7 +638,6 @@ class KeyCraftKeyboardView(
     }
 
     fun refreshKeyboard() {
-        activePanelId = null
         activePreset = LayoutStore.getActive(context).preset
         refreshFeedbackConfig()
         requestLayout()
