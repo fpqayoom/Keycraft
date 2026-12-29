@@ -34,6 +34,10 @@ object UnifiedKeyboardStore {
         return get(context, id)
     }
 
+    fun clearActive(context: Context) {
+        prefs(context).edit().remove(ACTIVE).apply()
+    }
+
     fun setActive(context: Context, id: String): Boolean {
         if (get(context, id) == null) return false
         return prefs(context).edit().putString(ACTIVE, id).commit()
