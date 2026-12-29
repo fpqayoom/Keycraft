@@ -77,7 +77,7 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text(panel.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("ID: \${panel.code}     Action: @\${panel.code}", color = PanelCyan, fontSize = 11.sp)
+                    Text("ID: " + panel.code + "     Action: @" + panel.code, color = PanelCyan, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Button(
                             onClick = {
