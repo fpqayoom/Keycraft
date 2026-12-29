@@ -423,19 +423,61 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                                 ) { Text("Apply") }
                             }
                         }
-                        ThemeSection("GRADIENT FOUNDATION", "Stage 1 keeps your existing two-color gradient compatible") {
+                        ThemeSection("MULTI-STOP BACKGROUND GRADIENT", "Create a smooth blend with 2 to 8 editable color stops") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Background gradient", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("Blend the background and end colors", color = ThemeMuted, fontSize = 11.sp)
+                                    Text("Older two-color themes remain compatible.", color = ThemeMuted, fontSize = 11.sp)
                                 }
-                                Switch(
-                                    checked = theme.gradientEnabled,
-                                    onCheckedChange = { update(theme.copy(gradientEnabled = it)) }
-                                )
+                                Switch(checked = theme.gradientEnabled, onCheckedChange = { update(theme.copy(gradientEnabled = it)) })
                             }
-                            ThemeColorPicker("Gradient end color", theme.gradientEndColor) {
-                                update(theme.copy(gradientEndColor = it))
+                            val stops = theme.gradientColors.takeIf { it.size >= 2 }
+                                ?: listOf(theme.backgroundColor, theme.gradientEndColor)
+                            stops.forEachIndexed { index, color ->
+                                ThemeColorPicker("Gradient stop " + (index + 1), color) { chosen ->
+                                    update(theme.copy(gradientColors = stops.toMutableList().also { it[index] = chosen }, gradientEndColor = chosen))
+                                }
+                                if (stops.size > 2) {
+                                    TextButton(onClick = {
+                                        update(theme.copy(gradientColors = stops.toMutableList().also { it.removeAt(index) }))
+                                    }) { Text("Remove stop " + (index + 1), color = Color(0xFFFF8B9A)) }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    enabled = stops.size < 8,
+                                    onClick = { update(theme.copy(gradientColors = stops + theme.accentColor)) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("＋ Add stop (" + stops.size + "/8)") }
+                                OutlinedButton(
+                                    enabled = stops.size > 2,
+                                    onClick = { update(theme.copy(gradientColors = stops.dropLast(1))) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Remove last") }
+                            }
+                            ThemeSlider("Gradient direction", theme.gradientAngle.toInt().toString() + "°", theme.gradientAngle, 0f, 360f) {
+                                update(theme.copy(gradientAngle = it))
+                            }
+                        }
+                        ThemeSection("COLOR FORMATS", "Apply precise HEX colors to the active accent") {
+                            OutlinedTextField(
+                                value = hexInput,
+                                onValueChange = { hexInput = it.filter { ch -> ch.isDigit() || ch in "abcdefABCDEF#" }.take(9) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("#RRGGBB or #AARRGGBB") },
+                                colors = themeFieldColors()
+                            )
+                            Button(onClick = {
+                                val raw = hexInput.trim().removePrefix("#")
+                                val parsed = runCatching {
+                                    val value = raw.toLong(16)
+                                    (if (raw.length == 6) (0xFF000000L or value) else value).toInt()
+                                }.getOrNull()
+                                if (parsed != null && (raw.length == 6 || raw.length == 8)) update(theme.copy(accentColor = parsed))
+                                else message = "Enter a valid 6 or 8 digit HEX color"
+                            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ThemeAccent)) {
+                                Text("Apply HEX accent")
                             }
                         }
                     }
@@ -452,6 +494,41 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                                 update(theme.copy(borderWidthDp = it))
                             }
                             Text("These are visual settings only. Key positions and key assignments remain in Universal Layout Editor.", color = ThemeMuted, fontSize = 11.sp)
+                        }
+                        ThemeSection("KEY SURFACE STYLING", "Style normal, special and function keys independently") {
+                            ThemeColorPicker("Special key color", theme.specialKeyColor.takeIf { it != 0 } ?: theme.accentColor) {
+                                update(theme.copy(specialKeyColor = it))
+                            }
+                            ThemeColorPicker("Function key color", theme.functionKeyColor.takeIf { it != 0 } ?: theme.keyColor) {
+                                update(theme.copy(functionKeyColor = it))
+                            }
+                            ThemeColorPicker("Pressed key color", theme.pressedKeyColor.takeIf { it != 0 } ?: theme.accentColor) {
+                                update(theme.copy(pressedKeyColor = it))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Key gradient", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Apply a vertical color blend to keycaps", color = ThemeMuted, fontSize = 11.sp)
+                                }
+                                Switch(checked = theme.keyGradientEnabled, onCheckedChange = { update(theme.copy(keyGradientEnabled = it)) })
+                            }
+                            ThemeColorPicker("Key gradient end", theme.keyGradientEndColor.takeIf { it != 0 } ?: theme.accentColor) {
+                                update(theme.copy(keyGradientEndColor = it))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Key shadow", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Add depth beneath each key", color = ThemeMuted, fontSize = 11.sp)
+                                }
+                                Switch(checked = theme.keyShadowEnabled, onCheckedChange = { update(theme.copy(keyShadowEnabled = it)) })
+                            }
+                            ThemeColorPicker("Suggestion background", theme.suggestionBackgroundColor.takeIf { it != 0 } ?: theme.keyColor) {
+                                update(theme.copy(suggestionBackgroundColor = it))
+                            }
+                            ThemeColorPicker("Suggestion text", theme.suggestionTextColor.takeIf { it != 0 } ?: theme.textColor) {
+                                update(theme.copy(suggestionTextColor = it))
+                            }
+                            Text("These colors apply across the active keyboard renderer. Per-key custom colors remain respected.", color = ThemeMuted, fontSize = 11.sp)
                         }
                         ThemeSection("BACKGROUND IMAGE", "Use a photo or texture behind your keys") {
                             Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -535,7 +612,20 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Import theme pack from clipboard") }
                         }
-                        ThemeSection("RESET", "Restore the original KeyCraft theme") {
+                        ThemeSection("RESET", "Restore the original KeyCraft theme or clear advanced styling") {
+                            OutlinedButton(
+                                onClick = {
+                                    update(theme.copy(
+                                        gradientColors = emptyList(), gradientAngle = 90f,
+                                        specialKeyColor = 0, functionKeyColor = 0, pressedKeyColor = 0,
+                                        suggestionBackgroundColor = 0, suggestionTextColor = 0,
+                                        keyGradientEnabled = false, keyGradientEndColor = 0,
+                                        keyShadowEnabled = false
+                                    ))
+                                    message = "Advanced appearance reset"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Reset advanced appearance") }
                             OutlinedButton(
                                 onClick = {
                                     undoHistory.add(theme)
