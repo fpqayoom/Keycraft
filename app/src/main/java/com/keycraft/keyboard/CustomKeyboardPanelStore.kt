@@ -18,6 +18,7 @@ object CustomKeyboardPanelStore {
     private const val PREFS = "keycraft_custom_panels"
     private const val DATA = "panels"
     private const val MAIN_LAYOUT = "main_layout_id"
+    private const val DEFAULT_PANEL = "default_panel_id"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -112,6 +113,19 @@ object CustomKeyboardPanelStore {
                 it.code.equals(candidate, true) ||
                 it.aliases.any { alias -> alias.equals(candidate, true) }
         }?.id
+    }
+
+    fun defaultPanelId(context: Context): String? =
+        prefs(context).getString(DEFAULT_PANEL, null)?.takeIf { id ->
+            id == NUMBER_PAD_ID || id == EMOJI_PANEL_ID || all(context).any { it.id == id }
+        }
+
+    fun setDefaultPanel(context: Context, id: String?): Boolean {
+        if (id != null && id != NUMBER_PAD_ID && id != EMOJI_PANEL_ID &&
+            all(context).none { it.id == id }) return false
+        val editor = prefs(context).edit()
+        if (id == null) editor.remove(DEFAULT_PANEL) else editor.putString(DEFAULT_PANEL, id)
+        return editor.commit()
     }
 
     fun mainLayoutId(context: Context): String? {
