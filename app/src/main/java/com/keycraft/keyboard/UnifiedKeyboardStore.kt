@@ -15,7 +15,7 @@ object UnifiedKeyboardStore {
     private const val PREFS = "keycraft_unified_layouts"
     private const val DATA = "layouts"
     private const val ACTIVE = "active_layout_id"
-    private const val MAX_LAYOUTS = 100
+    private const val MAX_LAYOUTS = Int.MAX_VALUE
     private const val MAX_JSON_CHARS = 1_500_000
 
     private fun prefs(context: Context) =
