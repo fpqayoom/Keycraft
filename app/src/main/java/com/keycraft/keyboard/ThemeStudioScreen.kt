@@ -56,6 +56,9 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
     var themeName by remember { mutableStateOf(theme.name) }
     var hexInput by remember { mutableStateOf("#713DE3") }
     var saved by remember { mutableStateOf(KeyboardThemeStore.savedThemes(context)) }
+    var favoriteNames by remember { mutableStateOf(KeyboardThemeStore.favoritePresetNames(context)) }
+    var selectedCollection by remember { mutableStateOf("All themes") }
+    var presetSearch by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var selectedSection by remember { mutableStateOf(ThemeStudioSection.OVERVIEW) }
     val undoHistory = remember { mutableStateListOf<KeyboardThemeConfig>() }
@@ -242,23 +245,95 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(containerColor = ThemeAccent)
                             ) { Text("Save to My Themes") }
+                            OutlinedButton(
+                                onClick = {
+                                    val copy = KeyboardThemeStore.duplicateTheme(context, theme, themeName.trim().ifBlank { theme.name + " Copy" } + " Copy")
+                                    saved = KeyboardThemeStore.savedThemes(context)
+                                    themeName = copy.name
+                                    persist(copy)
+                                    message = "Theme duplicated"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Duplicate current theme") }
                         }
-                        ThemeSection("READY-MADE THEMES", "Choose a preset as your starting point") {
-                            KeyboardThemeStore.presets.chunked(2).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    row.forEach { preset ->
-                                        ThemePresetCard(
-                                            preset = preset,
-                                            selected = theme.name == preset.name,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            undoHistory.add(theme)
-                                            redoHistory.clear()
-                                            themeName = preset.name
-                                            persist(preset)
+                        ThemeSection("READY-MADE THEMES", "40 coordinated presets across 8 collections") {
+                            OutlinedTextField(
+                                value = presetSearch,
+                                onValueChange = { presetSearch = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Search themes") },
+                                placeholder = { Text("Try Aurora, violet, gold...") },
+                                colors = themeFieldColors()
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                (listOf("All themes", "Favorites") + KeyboardThemeStore.presetCollectionNames).forEach { category ->
+                                    FilterChip(
+                                        selected = selectedCollection == category,
+                                        onClick = { selectedCollection = category },
+                                        label = { Text(category, maxLines = 1) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ThemeAccent.copy(alpha = 0.28f),
+                                            selectedLabelColor = Color.White,
+                                            labelColor = ThemeMuted
+                                        )
+                                    )
+                                }
+                            }
+                            val filteredPresets = KeyboardThemeStore.presets.filter { preset ->
+                                val matchesCollection = when (selectedCollection) {
+                                    "All themes" -> true
+                                    "Favorites" -> preset.name in favoriteNames
+                                    else -> preset in KeyboardThemeStore.presetCollections[selectedCollection].orEmpty()
+                                }
+                                matchesCollection && (presetSearch.isBlank() ||
+                                    preset.name.contains(presetSearch.trim(), ignoreCase = true) ||
+                                    selectedCollection.contains(presetSearch.trim(), ignoreCase = true))
+                            }
+                            Text(
+                                "${filteredPresets.size} themes",
+                                color = ThemeCyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (filteredPresets.isEmpty()) {
+                                Text("No themes match this search. Try another name or collection.", color = ThemeMuted, fontSize = 12.sp)
+                            } else {
+                                filteredPresets.chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        row.forEach { preset ->
+                                            Column(Modifier.weight(1f)) {
+                                                ThemePresetCard(
+                                                    preset = preset,
+                                                    selected = theme.name == preset.name,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    undoHistory.add(theme)
+                                                    redoHistory.clear()
+                                                    themeName = preset.name
+                                                    persist(preset)
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        val favorite = preset.name !in favoriteNames
+                                                        KeyboardThemeStore.setPresetFavorite(context, preset.name, favorite)
+                                                        favoriteNames = KeyboardThemeStore.favoritePresetNames(context)
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        if (preset.name in favoriteNames) "♥ Favorited" else "♡ Add to favorites",
+                                                        color = if (preset.name in favoriteNames) ThemeCyan else ThemeMuted,
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                            }
                                         }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
                                     }
-                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
