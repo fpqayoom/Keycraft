@@ -30,8 +30,8 @@ internal fun UniversalKeyAssignmentDialog(
         "@copy","@cut","@paste","@select_all","@undo","@redo","@clipboard","@switch_language"
     )
     val context = androidx.compose.ui.platform.LocalContext.current
-    val panelSuggestions = remember(context) { CustomKeyboardPanelStore.all(context).map { "@panel:${it.id}" } }
-    val suggestions = baseSuggestions + listOf("@main", "@panel:${CustomKeyboardPanelStore.NUMBER_PAD_ID}", "@panel:${CustomKeyboardPanelStore.EMOJI_PANEL_ID}") + panelSuggestions
+    val panelSuggestions = remember(context) { CustomKeyboardPanelStore.all(context).map { "@${it.code}" } }
+    val suggestions = baseSuggestions + listOf("@main", "@numpad", "@emoji") + panelSuggestions
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
     var search by remember { mutableStateOf("") }
     var activePosition by remember { mutableStateOf<UnifiedSwipeDirection?>(null) }

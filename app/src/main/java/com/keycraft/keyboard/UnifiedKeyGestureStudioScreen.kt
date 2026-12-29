@@ -39,9 +39,9 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
     val key = keys.firstOrNull { it.id == selectedKeyId }
     val panelActions = remember { CustomKeyboardPanelStore.all(context) }
     val panelActionTokens = listOf(
-        "@panel:${CustomKeyboardPanelStore.NUMBER_PAD_ID}" to "Number Pad",
-        "@panel:${CustomKeyboardPanelStore.EMOJI_PANEL_ID}" to "Emoji"
-    ) + panelActions.map { "@panel:${it.id}" to it.name } + listOf("@main" to "Main keyboard")
+        "@numpad" to "Number Pad",
+        "@emoji" to "Emoji"
+    ) + panelActions.map { "@${it.code}" to "${it.name} (@${it.code})" } + listOf("@main" to "Main keyboard")
     val directions = listOf(
         "up_left" to "↖ Up-left", "up" to "↑ Up", "up_right" to "↗ Up-right",
         "left" to "← Left", "right" to "→ Right",
