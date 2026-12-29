@@ -1,5 +1,9 @@
 package com.keycraft.keyboard
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,20 +28,43 @@ private val PanelViolet = Color(0xFF8B5CF6)
 fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var panels by remember { mutableStateOf(CustomKeyboardPanelStore.all(context)) }
-    var defaultPanelId by remember { mutableStateOf(CustomKeyboardPanelStore.defaultPanelId(context)) }
-    var editingPanel by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
-    var showCreate by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
-    var codeTarget by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
+    var defaultId by remember { mutableStateOf(CustomKeyboardPanelStore.defaultPanelId(context)) }
+    var editing by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
+    var rename by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
+    var editCode by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
+    var delete by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
+    var create by remember { mutableStateOf(false) }
+    var importOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var importText by remember { mutableStateOf("") }
+    var exportText by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
 
-    if (editingPanel != null) {
+    fun refresh() {
+        panels = CustomKeyboardPanelStore.all(context)
+        defaultId = CustomKeyboardPanelStore.defaultPanelId(context)
+    }
+    fun copyText(label: String, value: String) {
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText(label, value))
+        notice = "$label copied."
+    }
+    fun share(title: String, value: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, value)
+        }
+        context.startActivity(Intent.createChooser(intent, title))
+    }
+
+    if (editing != null) {
         UniversalLayoutEditorScreen(onBack = {
             CustomKeyboardPanelStore.finishEditing(context)
-            panels = CustomKeyboardPanelStore.all(context)
-            editingPanel = null
+            refresh()
+            editing = null
         })
         return
     }
@@ -51,161 +78,264 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) { Text("← Back") }
                 Column(Modifier.weight(1f)) {
-                    Text("CUSTOM KEYBOARD PANELS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Choose a default; other panels open from gestures.", color = PanelCyan, fontSize = 11.sp)
+                    Text("PANEL STUDIO", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("One synchronized library for all keyboard layouts.", color = PanelCyan, fontSize = 11.sp)
                 }
             }
-            OutlinedButton(onClick = {
-                CustomKeyboardPanelStore.setDefaultPanel(context, null)
-                defaultPanelId = null
-            }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (defaultPanelId == null) "✓ Main keyboard is default" else "Use main keyboard by default")
-            }
 
-            Text("BUILT-IN PANELS", color = PanelCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            PanelInfo("Number Pad", "Numbers only. Assign @numpad to a tap or swipe direction.", "@numpad",
-                defaultPanelId == CustomKeyboardPanelStore.NUMBER_PAD_ID) {
-                CustomKeyboardPanelStore.setDefaultPanel(context, CustomKeyboardPanelStore.NUMBER_PAD_ID)
-                defaultPanelId = CustomKeyboardPanelStore.NUMBER_PAD_ID
-            }
-            PanelInfo("Emoji Panel", "Starter emoji set. Assign @emoji to a tap or swipe direction.", "@emoji",
-                defaultPanelId == CustomKeyboardPanelStore.EMOJI_PANEL_ID) {
-                CustomKeyboardPanelStore.setDefaultPanel(context, CustomKeyboardPanelStore.EMOJI_PANEL_ID)
-                defaultPanelId = CustomKeyboardPanelStore.EMOJI_PANEL_ID
-            }
+            PanelCard("Main Keyboard", "@main",
+                "Your primary layout. Main is the initial default.",
+                defaultId == null, "MAIN",
+                onShare = { notice = "Select a saved layout below to share its JSON." },
+                onRenameId = { notice = "@main is reserved." },
+                onCopy = {
+                    val main = CustomKeyboardPanelStore.mainLayout(context)
+                    val duplicate = main?.let { UnifiedKeyboardStore.duplicate(context, it, it.name + " (Copy)") }
+                    if (duplicate != null) { CustomKeyboardPanelStore.registerLayout(context, duplicate); refresh() }
+                    else notice = "Could not copy main layout."
+                },
+                onDelete = { notice = "Main keyboard cannot be deleted." },
+                onDefault = { CustomKeyboardPanelStore.setDefaultPanel(context, null); refresh() },
+                onEdit = {
+                    val main = CustomKeyboardPanelStore.mainLayout(context)
+                    if (main != null && CustomKeyboardPanelStore.beginEditing(context, main.id))
+                        editing = CustomKeyboardPanel(main.id, main.name, "main")
+                    else notice = "No main layout is saved yet."
+                }, canDelete = false, canRenameId = false
+            )
 
-            Divider(color = Color(0xFF343B56))
+            PanelCard("Number Pad", "@numpad", "Built-in number panel. Assign @numpad to a tap or swipe.",
+                defaultId == CustomKeyboardPanelStore.NUMBER_PAD_ID, "BUILT-IN",
+                onShare = { share("KeyCraft Number Pad", "@numpad") },
+                onRenameId = { notice = "Built-in ID is reserved." },
+                onCopy = { notice = "Number Pad is built in." },
+                onDelete = { notice = "Built-in panels cannot be deleted." },
+                onDefault = { CustomKeyboardPanelStore.setDefaultPanel(context, CustomKeyboardPanelStore.NUMBER_PAD_ID); refresh() },
+                onEdit = { notice = "Number Pad is a built-in panel." }, canDelete = false, canRenameId = false
+            )
+
+            PanelCard("Emoji Panel", "@emoji", "Built-in emoji panel. Assign @emoji to a tap or swipe.",
+                defaultId == CustomKeyboardPanelStore.EMOJI_PANEL_ID, "BUILT-IN",
+                onShare = { share("KeyCraft Emoji Panel", "@emoji") },
+                onRenameId = { notice = "Built-in ID is reserved." },
+                onCopy = { notice = "Emoji Panel is built in." },
+                onDelete = { notice = "Built-in panels cannot be deleted." },
+                onDefault = { CustomKeyboardPanelStore.setDefaultPanel(context, CustomKeyboardPanelStore.EMOJI_PANEL_ID); refresh() },
+                onEdit = { notice = "Emoji Panel is a built-in panel." }, canDelete = false, canRenameId = false
+            )
+
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("YOUR PANELS", color = PanelCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Button(onClick = { name = ""; showCreate = true }, colors = ButtonDefaults.buttonColors(containerColor = PanelViolet)) {
-                    Text("+ New panel")
+                Column(Modifier.weight(1f)) {
+                    Text("SYNCHRONIZED LAYOUTS", color = PanelCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Arabic, Chinese and saved Layout Studio designs appear here.", color = Color(0xFFADB5CA), fontSize = 11.sp)
                 }
-            }
-
-            if (panels.isEmpty()) {
-                Text("No custom panels yet. Create one, give it a name, and add your own keys.", color = Color(0xFFADB5CA), fontSize = 13.sp)
+                Button(onClick = { name = ""; create = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelViolet)) { Text("+ Create") }
             }
 
             panels.forEach { panel ->
-                Column(
-                    Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(14.dp)).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(panel.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("ID: " + panel.code + "     Action: @" + panel.code, color = PanelCyan, fontSize = 11.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Button(
-                            onClick = {
-                                if (CustomKeyboardPanelStore.beginEditing(context, panel.id)) editingPanel = panel
-                                else notice = "Could not open this panel for editing."
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = PanelViolet)
-                        ) { Text("Edit keys") }
-                        OutlinedButton(
-                            onClick = { codeTarget = panel; code = panel.code },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Edit ID") }
-                    }
-                    Row {
-                        TextButton(onClick = {
-                            CustomKeyboardPanelStore.setDefaultPanel(context, panel.id)
-                            defaultPanelId = panel.id
-                        }) { Text(if (defaultPanelId == panel.id) "✓ Default" else "Set as default") }
-                        TextButton(onClick = { renameTarget = panel; name = panel.name }) { Text("Rename") }
-                        TextButton(onClick = {
-                            if (CustomKeyboardPanelStore.delete(context, panel.id)) panels = CustomKeyboardPanelStore.all(context)
-                            else notice = "Could not delete this panel."
-                        }) { Text("Delete", color = Color(0xFFFF7B86)) }
-                    }
-                }
+                val builtIn = panel.sourceTemplate != null
+                PanelCard(panel.name, "@" + panel.code,
+                    if (builtIn) "Built-in " + panel.sourceTemplate + " starter layout • editable copy."
+                    else "Shared Layout Studio design • changes stay synchronized.",
+                    defaultId == panel.id, if (builtIn) "LANGUAGE TEMPLATE" else "SAVED LAYOUT",
+                    onShare = {
+                        val json = CustomKeyboardPanelStore.exportPanelJson(context, panel.id)
+                        if (json != null) share("Share " + panel.name, json) else notice = "Could not export layout."
+                    },
+                    onRenameId = { editCode = panel; code = panel.code },
+                    onCopy = {
+                        if (CustomKeyboardPanelStore.duplicate(context, panel.id) != null) {
+                            refresh(); notice = "Panel copied with a new independent ID."
+                        } else notice = "Could not copy panel."
+                    },
+                    onDelete = { delete = panel },
+                    onDefault = {
+                        if (CustomKeyboardPanelStore.setDefaultPanel(context, panel.id)) refresh()
+                        else notice = "Could not set default."
+                    },
+                    onEdit = {
+                        if (CustomKeyboardPanelStore.beginEditing(context, panel.id)) editing = panel
+                        else notice = "Could not open layout."
+                    },
+                    onRenameName = { rename = panel; name = panel.name }
+                )
             }
 
-            Text(
-                "The main keyboard always opens by default. Panels are temporary and open only when a key tap or swipe action calls their ID. You can enter either fav or @fav in an output field; both work.",
-                color = Color(0xFFADB5CA), fontSize = 11.sp
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { importOpen = true }, modifier = Modifier.weight(1f)) { Text("Import JSON") }
+                Button(onClick = { exportText = CustomKeyboardPanelStore.exportAllJson(context); exportOpen = true },
+                    modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PanelViolet)) {
+                    Text("Export All")
+                }
+            }
+            Button(onClick = { name = ""; create = true }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Black)) {
+                Text("＋ Create New Panel", color = Color.White)
+            }
+            Text("Main is the initial default. Choosing Default changes the keyboard shown for new text fields. Other panels remain available through @ID gesture actions.",
+                color = Color(0xFFADB5CA), fontSize = 11.sp)
         }
     }
 
-    if (showCreate || renameTarget != null || codeTarget != null) {
-        val target = renameTarget
+    if (create || rename != null || editCode != null) {
+        val codeMode = editCode != null
+        val renameMode = rename != null
         AlertDialog(
-            onDismissRequest = { showCreate = false; renameTarget = null; codeTarget = null },
-            title = { Text(if (codeTarget != null) "Edit panel ID" else if (target == null) "Create panel" else "Rename panel") },
+            onDismissRequest = { create = false; rename = null; editCode = null },
+            title = { Text(if (codeMode) "Rename panel ID" else if (renameMode) "Rename layout" else "Create new panel") },
+            text = {
+                OutlinedTextField(
+                    value = if (codeMode) code else name,
+                    onValueChange = {
+                        if (codeMode) code = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(16)
+                        else name = it.take(80)
+                    },
+                    singleLine = true,
+                    label = { Text(if (codeMode) "Short ID" else "Panel name") },
+                    prefix = if (codeMode) ({ Text("@") }) else null
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when {
+                        codeMode -> {
+                            if (CustomKeyboardPanelStore.updateCode(context, editCode!!.id, code) == null)
+                                notice = "ID must start with a letter, be 2–16 characters and be unique."
+                            else refresh()
+                        }
+                        renameMode -> {
+                            if (CustomKeyboardPanelStore.rename(context, rename!!.id, name) == null)
+                                notice = "Could not rename layout."
+                            else refresh()
+                        }
+                        else -> {
+                            val newPanel = CustomKeyboardPanelStore.create(context, name)
+                            if (newPanel == null) notice = "Enter a valid panel name."
+                            else {
+                                refresh()
+                                if (CustomKeyboardPanelStore.beginEditing(context, newPanel.id)) editing = newPanel
+                            }
+                        }
+                    }
+                    create = false; rename = null; editCode = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { create = false; rename = null; editCode = null }) { Text("Cancel") } }
+        )
+    }
+
+    delete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { delete = null },
+            title = { Text("Delete " + target.name + "?") },
+            text = { Text("This removes the layout from the shared library. Gesture actions pointing to it will stop opening it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (CustomKeyboardPanelStore.delete(context, target.id)) refresh()
+                    else notice = "Could not delete layout."
+                    delete = null
+                }) { Text("Delete", color = Color(0xFFFF7B86)) }
+            },
+            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (importOpen) {
+        AlertDialog(
+            onDismissRequest = { importOpen = false },
+            title = { Text("Import panel JSON") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (codeTarget != null) {
-                        OutlinedTextField(
-                            value = code,
-                            onValueChange = { code = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(16) },
-                            singleLine = true,
-                            label = { Text("Short ID") },
-                            prefix = { Text("@") }
-                        )
-                        Text("Use a short ID such as fav. Previous IDs remain valid after a rename, so existing gestures keep working.",
-                            color = Color(0xFFADB5CA), fontSize = 11.sp)
-                    } else {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it.take(80) },
-                            singleLine = true,
-                            label = { Text("Panel name") }
-                        )
-                    }
+                    OutlinedTextField(importText, { importText = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 320.dp),
+                        placeholder = { Text("Paste one panel JSON or an Export All bundle") }, minLines = 5)
+                    Text("Imports one panel or multiple panels. Existing layouts are never overwritten.",
+                        color = Color(0xFFADB5CA), fontSize = 11.sp)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (codeTarget != null) {
-                        val result = CustomKeyboardPanelStore.updateCode(context, codeTarget!!.id, code)
-                        if (result == null) notice = "ID must start with a letter, use 2–16 letters, numbers or underscores, and be unique."
-                        else panels = CustomKeyboardPanelStore.all(context)
-                    } else {
-                        val result = if (target == null) CustomKeyboardPanelStore.create(context, name)
-                            else CustomKeyboardPanelStore.rename(context, target.id, name)
-                        if (result == null) notice = "Enter a panel name and try again."
-                        else {
-                            panels = CustomKeyboardPanelStore.all(context)
-                            if (target == null) {
-                                if (CustomKeyboardPanelStore.beginEditing(context, result.id)) editingPanel = result
-                            }
-                        }
-                    }
-                    showCreate = false
-                    renameTarget = null
-                    codeTarget = null
-                }) { Text("Save") }
+                    val imported = CustomKeyboardPanelStore.importJson(context, importText)
+                    if (imported == null) notice = "Invalid KeyCraft JSON. Nothing was imported."
+                    else { refresh(); notice = "Imported " + imported.size + " panel(s)."; importText = "" }
+                    importOpen = false
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { importOpen = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (exportOpen) {
+        AlertDialog(
+            onDismissRequest = { exportOpen = false },
+            title = { Text("Export all panels") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(exportText, {}, readOnly = true,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 340.dp), minLines = 5)
+                    Text("Copy or share this complete JSON bundle, then paste it into Import JSON on another KeyCraft installation.",
+                        color = Color(0xFFADB5CA), fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { share("KeyCraft Panel Studio Export All", exportText); exportOpen = false }) { Text("Share All") }
             },
             dismissButton = {
-                TextButton(onClick = { showCreate = false; renameTarget = null; codeTarget = null }) { Text("Cancel") }
+                Row {
+                    TextButton(onClick = { copyText("KeyCraft Panel Studio export", exportText) }) { Text("Copy JSON") }
+                    TextButton(onClick = { exportOpen = false }) { Text("Close") }
+                }
             }
         )
     }
 
     notice?.let { message ->
-        AlertDialog(
-            onDismissRequest = { notice = null },
-            title = { Text("KeyCraft") },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }
-        )
+        AlertDialog(onDismissRequest = { notice = null }, title = { Text("Panel Studio") }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
     }
 }
 
 @Composable
-private fun PanelInfo(title: String, description: String, actionCode: String, isDefault: Boolean, onSetDefault: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(description, color = Color(0xFFADB5CA), fontSize = 11.sp)
+private fun PanelCard(
+    title: String, code: String, description: String, isDefault: Boolean, badge: String,
+    onShare: () -> Unit, onRenameId: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit,
+    onDefault: () -> Unit, onEdit: () -> Unit, onRenameName: (() -> Unit)? = null,
+    canDelete: Boolean = true, canRenameId: Boolean = true
+) {
+    Column(Modifier.fillMaxWidth().background(Color.Black, RoundedCornerShape(12.dp)).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ID: " + code, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                Text(description, color = Color(0xFFE3E7F2), fontSize = 11.sp)
+            }
+            Surface(color = if (isDefault) PanelViolet else PanelSurface, shape = RoundedCornerShape(8.dp)) {
+                Text(if (isDefault) "DEFAULT" else badge, color = Color.White, fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+            }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(actionCode, color = PanelCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onSetDefault) { Text(if (isDefault) "✓ Default" else "Set default") }
+        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            PanelAction("Share", onShare, Modifier.weight(1f))
+            PanelAction("Rename ID", onRenameId, Modifier.weight(1.25f), canRenameId)
+            PanelAction("Copy", onCopy, Modifier.weight(.85f))
+            PanelAction("Delete", onDelete, Modifier.weight(.95f), canDelete)
+            PanelAction(if (isDefault) "Default ✓" else "Default", onDefault, Modifier.weight(1f))
+        }
+        Row {
+            TextButton(onClick = onEdit) { Text("Edit layout") }
+            if (onRenameName != null) TextButton(onClick = onRenameName) { Text("Rename name") }
         }
     }
+}
+
+@Composable
+private fun PanelAction(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) {
+    Button(onClick = onClick, modifier = modifier.heightIn(min = 38.dp), enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFF3E0), contentColor = Color.Black,
+            disabledContainerColor = Color(0xFF555555), disabledContentColor = Color(0xFFAAAAAA)),
+        shape = RoundedCornerShape(8.dp)
+    ) { Text(label, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
 }
