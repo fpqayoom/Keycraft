@@ -87,7 +87,7 @@ object CustomKeyboardPanelStore {
         val mainId = currentMainId(context, layouts)
         val current = readMetadata(context).filter { item -> layouts.any { it.id == item.id } && item.id != mainId }
             .toMutableList()
-        val used = current.map { it.code }.toMutableSet() + setOf("main", "numpad", "emoji")
+        val used = current.map { it.code }.toMutableSet().apply { addAll(setOf("main", "numpad", "emoji")) }
 
         layouts.filter { it.id != mainId && current.none { entry -> entry.id == it.id } }.forEach { layout ->
             val entry = CustomKeyboardPanel(layout.id, layout.name, uniqueCode(layout.name, used))
