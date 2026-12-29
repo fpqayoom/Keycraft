@@ -1,6 +1,7 @@
 package com.keycraft.keyboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -190,15 +191,6 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                                 item.copy(directionalOutputs = outputs)
                             }
                         },
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        panelActionTokens.forEach { (token, title) ->
-                            AssistChip(onClick = {
-                                updateKey { item -> item.copy(directionalOutputs = item.directionalOutputs.toMutableMap().apply {
-                                    put(direction, LegacyKeyOutputCodec.decode(token))
-                                }) }
-                            }, label = { Text(title) })
-                        }
-                    }
                         modifier = Modifier.fillMaxWidth(),
                         enabled = key != null && layout?.builtIn == false,
                         singleLine = true,
@@ -211,6 +203,15 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                             focusedLabelColor = UnifiedGestureCyan, unfocusedLabelColor = Color.Gray
                         )
                     )
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        panelActionTokens.forEach { (token, actionTitle) ->
+                            AssistChip(onClick = {
+                                updateKey { item -> item.copy(directionalOutputs = item.directionalOutputs.toMutableMap().apply {
+                                    put(direction, LegacyKeyOutputCodec.decode(token))
+                                }) }
+                            }, label = { Text(actionTitle) })
+                        }
+                    }
                 }
                 Text("Changes save directly to the active universal layout used by the keyboard.", color = UnifiedGestureCyan, fontSize = 11.sp)
                 Divider(color = Color(0xFF343B56))
