@@ -224,7 +224,10 @@ object CustomKeyboardPanelStore {
     }
 
     fun exportAllJson(context: Context): String {
-        val layouts = all(context).mapNotNull { UnifiedKeyboardStore.get(context, it.id) }
+        val layouts = buildList {
+            mainLayout(context)?.let(::add)
+            all(context).mapNotNullTo(this) { UnifiedKeyboardStore.get(context, it.id) }
+        }.distinctBy { it.id }
         return UnifiedKeyboardStore.exportLayoutsJson(layouts)
     }
 
