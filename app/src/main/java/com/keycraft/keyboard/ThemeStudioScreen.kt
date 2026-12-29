@@ -659,8 +659,17 @@ private fun ThemePreview(
 ) {
     val layer = layout?.defaultLayer()
     val rows = layer?.rows.orEmpty().filter { it.isNotEmpty() }
+    val previewStops = theme.gradientColors.takeIf { it.size >= 2 }
+        ?: listOf(theme.backgroundColor, theme.gradientEndColor)
     val previewBrush = if (theme.gradientEnabled) {
-        Brush.linearGradient(listOf(Color(theme.backgroundColor), Color(theme.gradientEndColor)))
+        Brush.linearGradient(
+            colors = previewStops.map { Color(it) },
+            start = androidx.compose.ui.geometry.Offset.Zero,
+            end = androidx.compose.ui.geometry.Offset(
+                kotlin.math.sin(Math.toRadians(theme.gradientAngle.toDouble())).toFloat() * 1000f + 1000f,
+                kotlin.math.cos(Math.toRadians(theme.gradientAngle.toDouble())).toFloat() * 1000f + 1000f
+            )
+        )
     } else {
         Brush.linearGradient(listOf(Color(theme.backgroundColor), Color(theme.backgroundColor)))
     }
@@ -697,7 +706,12 @@ private fun ThemePreview(
                         Box(
                             Modifier.weight(key.widthWeight.coerceIn(0.5f, 3f))
                                 .height((54f * key.heightWeight.coerceIn(0.75f, 1.5f)).dp)
-                                .background(Color(theme.keyColor), RoundedCornerShape(theme.cornerRadiusDp.dp))
+                                .background(
+                                    if (theme.keyGradientEnabled && theme.keyGradientEndColor != 0)
+                                        Brush.verticalGradient(listOf(Color(theme.keyColor), Color(theme.keyGradientEndColor)))
+                                    else Brush.linearGradient(listOf(Color(theme.keyColor), Color(theme.keyColor))),
+                                    RoundedCornerShape(theme.cornerRadiusDp.dp)
+                                )
                                 .border(
                                     theme.borderWidthDp.dp,
                                     Color(theme.borderColor.takeIf { it != 0 } ?: 0xFF343B52.toInt()),
