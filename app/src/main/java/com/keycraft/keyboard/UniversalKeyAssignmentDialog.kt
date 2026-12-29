@@ -29,7 +29,8 @@ internal fun UniversalKeyAssignmentDialog(
         "pc:F4","pc:F5","pc:F6","pc:F7","pc:F8","pc:F9","pc:F10","pc:F11","pc:F12",
         "@copy","@cut","@paste","@select_all","@undo","@redo","@clipboard","@switch_language"
     )
-    val panelSuggestions = remember { CustomKeyboardPanelStore.all(androidx.compose.ui.platform.LocalContext.current).map { "@panel:${it.id}" } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val panelSuggestions = remember(context) { CustomKeyboardPanelStore.all(context).map { "@panel:${it.id}" } }
     val suggestions = baseSuggestions + listOf("@main", "@panel:${CustomKeyboardPanelStore.NUMBER_PAD_ID}", "@panel:${CustomKeyboardPanelStore.EMOJI_PANEL_ID}") + panelSuggestions
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
     var search by remember { mutableStateOf("") }

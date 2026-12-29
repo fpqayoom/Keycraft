@@ -36,6 +36,11 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
     val keys = layer?.rows?.flatten().orEmpty()
     var selectedKeyId by remember(layoutId) { mutableStateOf(keys.firstOrNull()?.id.orEmpty()) }
     val key = keys.firstOrNull { it.id == selectedKeyId }
+    val panelActions = remember { CustomKeyboardPanelStore.all(context) }
+    val panelActionTokens = listOf(
+        "@panel:${CustomKeyboardPanelStore.NUMBER_PAD_ID}" to "Number Pad",
+        "@panel:${CustomKeyboardPanelStore.EMOJI_PANEL_ID}" to "Emoji"
+    ) + panelActions.map { "@panel:${it.id}" to it.name } + listOf("@main" to "Main keyboard")
     val directions = listOf(
         "up_left" to "↖ Up-left", "up" to "↑ Up", "up_right" to "↗ Up-right",
         "left" to "← Left", "right" to "→ Right",
@@ -120,6 +125,12 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                     }
                 }
                 Text("These are the same saved keys the keyboard renderer reads.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+                Text("PANEL ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    panelActionTokens.forEach { (token, title) ->
+                        AssistChip(onClick = { updateKey { it.copy(output = LegacyKeyOutputCodec.decode(token)) } }, label = { Text(title) })
+                    }
+                }
                 OutlinedTextField(
                     value = key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty(),
                     onValueChange = { next -> updateKey { it.copy(output = LegacyKeyOutputCodec.decode(next.take(32))) } },
@@ -179,6 +190,15 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                                 item.copy(directionalOutputs = outputs)
                             }
                         },
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        panelActionTokens.forEach { (token, title) ->
+                            AssistChip(onClick = {
+                                updateKey { item -> item.copy(directionalOutputs = item.directionalOutputs.toMutableMap().apply {
+                                    put(direction, LegacyKeyOutputCodec.decode(token))
+                                }) }
+                            }, label = { Text(title) })
+                        }
+                    }
                         modifier = Modifier.fillMaxWidth(),
                         enabled = key != null && layout?.builtIn == false,
                         singleLine = true,
