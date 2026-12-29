@@ -27,11 +27,14 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
     var editingPanel by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
+    var codeTarget by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
     var name by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
 
     if (editingPanel != null) {
         UniversalLayoutEditorScreen(onBack = {
+            CustomKeyboardPanelStore.finishEditing(context)
             panels = CustomKeyboardPanelStore.all(context)
             editingPanel = null
         })
@@ -48,14 +51,14 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                 TextButton(onClick = onBack) { Text("← Back") }
                 Column(Modifier.weight(1f)) {
                     Text("CUSTOM KEYBOARD PANELS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Create independent panels and connect them to gestures.", color = PanelCyan, fontSize = 11.sp)
+                    Text("Panels open only from assigned key actions.", color = PanelCyan, fontSize = 11.sp)
                 }
             }
+
             Text("BUILT-IN PANELS", color = PanelCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            PanelCard("Number Pad", "A dedicated number-only keypad.", true,
-                onOpen = { CustomKeyboardPanelStore.activate(context, CustomKeyboardPanelStore.NUMBER_PAD_ID); notice = "Number Pad is active in the keyboard." })
-            PanelCard("Emoji Panel", "A starter set of emojis, ready to expand.", true,
-                onOpen = { CustomKeyboardPanelStore.activate(context, CustomKeyboardPanelStore.EMOJI_PANEL_ID); notice = "Emoji Panel is active in the keyboard." })
+            PanelInfo("Number Pad", "Numbers only. Assign @numpad to a tap or swipe direction.", "@numpad")
+            PanelInfo("Emoji Panel", "Starter emoji set. Assign @emoji to a tap or swipe direction.", "@emoji")
+
             Divider(color = Color(0xFF343B56))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("YOUR PANELS", color = PanelCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -63,24 +66,31 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                     Text("+ New panel")
                 }
             }
+
             if (panels.isEmpty()) {
                 Text("No custom panels yet. Create one, give it a name, and add your own keys.", color = Color(0xFFADB5CA), fontSize = 13.sp)
             }
+
             panels.forEach { panel ->
-                Column(Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(14.dp)).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(14.dp)).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
                     Text(panel.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Independent layout • Panel ID: ${panel.id.take(8)}", color = Color(0xFFADB5CA), fontSize = 10.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(onClick = {
-                            UnifiedKeyboardStore.setActive(context, panel.id)
-                            CustomKeyboardPanelStore.activate(context, null)
-                            editingPanel = panel
-                        }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PanelViolet)) { Text("Edit keys") }
-                        OutlinedButton(onClick = {
-                            CustomKeyboardPanelStore.activate(context, panel.id)
-                            notice = "${panel.name} is active. Assign @panel:${panel.id} to a tap or swipe direction."
-                        }, modifier = Modifier.weight(1f)) { Text("Activate") }
+                    Text("ID: \${panel.code}     Action: @\${panel.code}", color = PanelCyan, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Button(
+                            onClick = {
+                                if (CustomKeyboardPanelStore.beginEditing(context, panel.id)) editingPanel = panel
+                                else notice = "Could not open this panel for editing."
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = PanelViolet)
+                        ) { Text("Edit keys") }
+                        OutlinedButton(
+                            onClick = { codeTarget = panel; code = panel.code },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Edit ID") }
                     }
                     Row {
                         TextButton(onClick = { renameTarget = panel; name = panel.name }) { Text("Rename") }
@@ -91,50 +101,89 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Text("Tip: In Key Gesture Studio, assign a panel action to a key's tap or any of its eight directions. Panel IDs keep assignments valid if you rename a panel.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+
+            Text(
+                "The main keyboard always opens by default. Panels are temporary and open only when a key tap or swipe action calls their ID. You can enter either fav or @fav in an output field; both work.",
+                color = Color(0xFFADB5CA), fontSize = 11.sp
+            )
         }
     }
 
-    if (showCreate || renameTarget != null) {
+    if (showCreate || renameTarget != null || codeTarget != null) {
         val target = renameTarget
         AlertDialog(
-            onDismissRequest = { showCreate = false; renameTarget = null },
-            title = { Text(if (target == null) "Create panel" else "Rename panel") },
-            text = { OutlinedTextField(name, { name = it.take(80) }, singleLine = true, label = { Text("Panel name") }) },
+            onDismissRequest = { showCreate = false; renameTarget = null; codeTarget = null },
+            title = { Text(if (codeTarget != null) "Edit panel ID" else if (target == null) "Create panel" else "Rename panel") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (codeTarget != null) {
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { code = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(16) },
+                            singleLine = true,
+                            label = { Text("Short ID") },
+                            prefix = { Text("@") }
+                        )
+                        Text("Use a short ID such as fav. Previous IDs remain valid after a rename, so existing gestures keep working.",
+                            color = Color(0xFFADB5CA), fontSize = 11.sp)
+                    } else {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it.take(80) },
+                            singleLine = true,
+                            label = { Text("Panel name") }
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    val result = if (target == null) CustomKeyboardPanelStore.create(context, name)
-                        else CustomKeyboardPanelStore.rename(context, target.id, name)
-                    if (result == null) notice = "Enter a name and try again."
-                    else {
-                        panels = CustomKeyboardPanelStore.all(context)
-                        if (target == null) {
-                            UnifiedKeyboardStore.setActive(context, result.id)
-                            CustomKeyboardPanelStore.activate(context, null)
-                            editingPanel = result
+                    if (codeTarget != null) {
+                        val result = CustomKeyboardPanelStore.updateCode(context, codeTarget!!.id, code)
+                        if (result == null) notice = "ID must start with a letter, use 2–16 letters, numbers or underscores, and be unique."
+                        else panels = CustomKeyboardPanelStore.all(context)
+                    } else {
+                        val result = if (target == null) CustomKeyboardPanelStore.create(context, name)
+                            else CustomKeyboardPanelStore.rename(context, target.id, name)
+                        if (result == null) notice = "Enter a panel name and try again."
+                        else {
+                            panels = CustomKeyboardPanelStore.all(context)
+                            if (target == null) {
+                                if (CustomKeyboardPanelStore.beginEditing(context, result.id)) editingPanel = result
+                            }
                         }
                     }
                     showCreate = false
                     renameTarget = null
+                    codeTarget = null
                 }) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { showCreate = false; renameTarget = null }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { showCreate = false; renameTarget = null; codeTarget = null }) { Text("Cancel") }
+            }
         )
     }
+
     notice?.let { message ->
-        AlertDialog(onDismissRequest = { notice = null }, title = { Text("KeyCraft") }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
+        AlertDialog(
+            onDismissRequest = { notice = null },
+            title = { Text("KeyCraft") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } }
+        )
     }
 }
 
 @Composable
-private fun PanelCard(title: String, description: String, builtIn: Boolean, onOpen: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+private fun PanelInfo(title: String, description: String, actionCode: String) {
+    Row(
+        Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Color.White, fontWeight = FontWeight.Bold)
             Text(description, color = Color(0xFFADB5CA), fontSize = 11.sp)
         }
-        OutlinedButton(onClick = onOpen) { Text("Open") }
+        Text(actionCode, color = PanelCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
