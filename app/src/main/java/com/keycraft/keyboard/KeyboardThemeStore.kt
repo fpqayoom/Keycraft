@@ -17,7 +17,18 @@ data class KeyboardThemeConfig(
     val borderWidthDp: Float = 0f,
     val gradientEnabled: Boolean = false,
     val gradientEndColor: Int = 0xFF18213A.toInt(),
-    val backgroundImageUri: String = ""
+    val backgroundImageUri: String = "",
+    val gradientColors: List<Int> = emptyList(),
+    val gradientAngle: Float = 90f,
+    val specialKeyColor: Int = 0,
+    val functionKeyColor: Int = 0,
+    val pressedKeyColor: Int = 0,
+    val suggestionBackgroundColor: Int = 0,
+    val suggestionTextColor: Int = 0,
+    val keyGradientEnabled: Boolean = false,
+    val keyGradientEndColor: Int = 0,
+    val keyShadowEnabled: Boolean = false,
+    val keyShadowColor: Int = 0x66000000
 )
 
 object KeyboardThemeStore {
@@ -141,7 +152,18 @@ object KeyboardThemeStore {
                 borderWidthDp=p.getFloat("border_width",d.borderWidthDp).coerceIn(0f,4f),
                 gradientEnabled=p.getBoolean("gradient",d.gradientEnabled),
                 gradientEndColor=p.getInt("gradient_end",d.gradientEndColor),
-                backgroundImageUri=p.getString("background_image","")?:""
+                backgroundImageUri=p.getString("background_image","")?:"",
+                gradientColors=runCatching { JSONArray(p.getString("gradient_colors","[]") ?: "[]").let { a -> (0 until a.length()).map { a.getInt(it) }.take(8) } }.getOrDefault(emptyList()),
+                gradientAngle=p.getFloat("gradient_angle",90f).coerceIn(0f,360f),
+                specialKeyColor=p.getInt("special_key",0),
+                functionKeyColor=p.getInt("function_key",0),
+                pressedKeyColor=p.getInt("pressed_key",0),
+                suggestionBackgroundColor=p.getInt("suggestion_bg",0),
+                suggestionTextColor=p.getInt("suggestion_text",0),
+                keyGradientEnabled=p.getBoolean("key_gradient",false),
+                keyGradientEndColor=p.getInt("key_gradient_end",0),
+                keyShadowEnabled=p.getBoolean("key_shadow",false),
+                keyShadowColor=p.getInt("key_shadow_color",0x66000000)
             )
         }.getOrDefault(d)
     }
@@ -162,6 +184,13 @@ object KeyboardThemeStore {
             .putFloat("border_width",theme.borderWidthDp.coerceIn(0f,4f))
             .putBoolean("gradient",theme.gradientEnabled).putInt("gradient_end",theme.gradientEndColor)
             .putString("background_image",theme.backgroundImageUri)
+            .putString("gradient_colors",JSONArray().also { a -> theme.gradientColors.take(8).forEach(a::put) }.toString())
+            .putFloat("gradient_angle",theme.gradientAngle.coerceIn(0f,360f))
+            .putInt("special_key",theme.specialKeyColor).putInt("function_key",theme.functionKeyColor)
+            .putInt("pressed_key",theme.pressedKeyColor).putInt("suggestion_bg",theme.suggestionBackgroundColor)
+            .putInt("suggestion_text",theme.suggestionTextColor).putBoolean("key_gradient",theme.keyGradientEnabled)
+            .putInt("key_gradient_end",theme.keyGradientEndColor).putBoolean("key_shadow",theme.keyShadowEnabled)
+            .putInt("key_shadow_color",theme.keyShadowColor)
     }
 
     fun applyPreset(context: Context, preset: KeyboardThemeConfig) = save(context,preset)
@@ -264,6 +293,12 @@ object KeyboardThemeStore {
         put("border",t.borderColor); put("radius",t.cornerRadiusDp); put("spacing",t.keySpacingDp)
         put("borderWidth",t.borderWidthDp); put("gradient",t.gradientEnabled)
         put("gradientEnd",t.gradientEndColor); put("backgroundImageUri",t.backgroundImageUri)
+        put("gradientColors",JSONArray().also { a -> t.gradientColors.take(8).forEach(a::put) })
+        put("gradientAngle",t.gradientAngle).put("specialKey",t.specialKeyColor)
+        put("functionKey",t.functionKeyColor).put("pressedKey",t.pressedKeyColor)
+        put("suggestionBackground",t.suggestionBackgroundColor).put("suggestionText",t.suggestionTextColor)
+        put("keyGradient",t.keyGradientEnabled).put("keyGradientEnd",t.keyGradientEndColor)
+        put("keyShadow",t.keyShadowEnabled).put("keyShadowColor",t.keyShadowColor)
     }
 
     private fun fromJson(o: JSONObject)=runCatching {
@@ -278,7 +313,14 @@ object KeyboardThemeStore {
             borderWidthDp=o.optDouble("borderWidth",0.0).toFloat().coerceIn(0f,4f),
             gradientEnabled=o.optBoolean("gradient",false),
             gradientEndColor=o.optInt("gradientEnd",0xFF18213A.toInt()),
-            backgroundImageUri=o.optString("backgroundImageUri","")
+            backgroundImageUri=o.optString("backgroundImageUri",""),
+            gradientColors=o.optJSONArray("gradientColors")?.let { a -> (0 until a.length()).map { a.getInt(it) }.take(8) } ?: emptyList(),
+            gradientAngle=o.optDouble("gradientAngle",90.0).toFloat().coerceIn(0f,360f),
+            specialKeyColor=o.optInt("specialKey",0), functionKeyColor=o.optInt("functionKey",0),
+            pressedKeyColor=o.optInt("pressedKey",0), suggestionBackgroundColor=o.optInt("suggestionBackground",0),
+            suggestionTextColor=o.optInt("suggestionText",0), keyGradientEnabled=o.optBoolean("keyGradient",false),
+            keyGradientEndColor=o.optInt("keyGradientEnd",0), keyShadowEnabled=o.optBoolean("keyShadow",false),
+            keyShadowColor=o.optInt("keyShadowColor",0x66000000)
         )
     }.getOrNull()
 }
