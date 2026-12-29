@@ -24,6 +24,7 @@ private val PanelViolet = Color(0xFF8B5CF6)
 fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var panels by remember { mutableStateOf(CustomKeyboardPanelStore.all(context)) }
+    var defaultPanelId by remember { mutableStateOf(CustomKeyboardPanelStore.defaultPanelId(context)) }
     var editingPanel by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<CustomKeyboardPanel?>(null) }
@@ -51,13 +52,27 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                 TextButton(onClick = onBack) { Text("← Back") }
                 Column(Modifier.weight(1f)) {
                     Text("CUSTOM KEYBOARD PANELS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Panels open only from assigned key actions.", color = PanelCyan, fontSize = 11.sp)
+                    Text("Choose a default; other panels open from gestures.", color = PanelCyan, fontSize = 11.sp)
                 }
+            }
+            OutlinedButton(onClick = {
+                CustomKeyboardPanelStore.setDefaultPanel(context, null)
+                defaultPanelId = null
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (defaultPanelId == null) "✓ Main keyboard is default" else "Use main keyboard by default")
             }
 
             Text("BUILT-IN PANELS", color = PanelCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            PanelInfo("Number Pad", "Numbers only. Assign @numpad to a tap or swipe direction.", "@numpad")
-            PanelInfo("Emoji Panel", "Starter emoji set. Assign @emoji to a tap or swipe direction.", "@emoji")
+            PanelInfo("Number Pad", "Numbers only. Assign @numpad to a tap or swipe direction.", "@numpad",
+                defaultPanelId == CustomKeyboardPanelStore.NUMBER_PAD_ID) {
+                CustomKeyboardPanelStore.setDefaultPanel(context, CustomKeyboardPanelStore.NUMBER_PAD_ID)
+                defaultPanelId = CustomKeyboardPanelStore.NUMBER_PAD_ID
+            }
+            PanelInfo("Emoji Panel", "Starter emoji set. Assign @emoji to a tap or swipe direction.", "@emoji",
+                defaultPanelId == CustomKeyboardPanelStore.EMOJI_PANEL_ID) {
+                CustomKeyboardPanelStore.setDefaultPanel(context, CustomKeyboardPanelStore.EMOJI_PANEL_ID)
+                defaultPanelId = CustomKeyboardPanelStore.EMOJI_PANEL_ID
+            }
 
             Divider(color = Color(0xFF343B56))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -93,6 +108,10 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                         ) { Text("Edit ID") }
                     }
                     Row {
+                        TextButton(onClick = {
+                            CustomKeyboardPanelStore.setDefaultPanel(context, panel.id)
+                            defaultPanelId = panel.id
+                        }) { Text(if (defaultPanelId == panel.id) "✓ Default" else "Set as default") }
                         TextButton(onClick = { renameTarget = panel; name = panel.name }) { Text("Rename") }
                         TextButton(onClick = {
                             if (CustomKeyboardPanelStore.delete(context, panel.id)) panels = CustomKeyboardPanelStore.all(context)
@@ -175,7 +194,7 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PanelInfo(title: String, description: String, actionCode: String) {
+private fun PanelInfo(title: String, description: String, actionCode: String, isDefault: Boolean, onSetDefault: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(PanelSurface, RoundedCornerShape(12.dp)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -184,6 +203,9 @@ private fun PanelInfo(title: String, description: String, actionCode: String) {
             Text(title, color = Color.White, fontWeight = FontWeight.Bold)
             Text(description, color = Color(0xFFADB5CA), fontSize = 11.sp)
         }
-        Text(actionCode, color = PanelCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(actionCode, color = PanelCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onSetDefault) { Text(if (isDefault) "✓ Default" else "Set default") }
+        }
     }
 }
