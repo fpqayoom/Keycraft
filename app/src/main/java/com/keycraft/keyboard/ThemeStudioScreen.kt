@@ -542,7 +542,7 @@ private fun ThemePreview(
                         ) {
                             Text(
                                 key.label,
-                                color = Color(key.mainLabelColor ?: layout?.mainLabelColor ?: theme.textColor),
+                                color = Color(layout?.mainLabelColor ?: theme.textColor),
                                 fontSize = (layout?.mainLabelSizeSp ?: 16f).coerceIn(10f, 28f).sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -561,7 +561,7 @@ private fun ThemePreview(
                                 }
                                 Text(
                                     previewOutputLabel(output),
-                                    color = Color(key.cornerLabelColor ?: layout?.cornerLabelColor ?: theme.secondaryTextColor),
+                                    color = Color(layout?.cornerLabelColor ?: theme.secondaryTextColor),
                                     fontSize = (layout?.cornerLabelSizeSp ?: 7f).coerceIn(5f, 16f).sp,
                                     maxLines = 1,
                                     modifier = Modifier.align(alignment)
