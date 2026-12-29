@@ -187,6 +187,23 @@ class KeyCraftKeyboardView(
      * layouts remain compatible and no migration is required.
      */
     private fun performDirectionalAction(action: String) {
+        if (action.startsWith("@panel:")) {
+            val panelId = action.removePrefix("@panel:")
+            if (CustomKeyboardPanelStore.activate(context, panelId)) {
+                cancelRepeat()
+                cancelKeyLongPress()
+                requestLayout()
+                invalidate()
+            }
+            return
+        }
+        if (action == "@main") {
+            CustomKeyboardPanelStore.activate(context, null)
+            cancelRepeat()
+            requestLayout()
+            invalidate()
+            return
+        }
         when (action) {
             "@space" -> sendCharacter(" ")
             "@backspace" -> { playKeyFeedback(); dispatch(KeyboardAction.Backspace) }
@@ -452,7 +469,28 @@ class KeyCraftKeyboardView(
     private fun letterRows(): List<List<Key>> {
         // A selected universal layout takes priority over legacy mobile/PC presets.
         // The old layouts remain available as a fallback until Stage F migration.
-        val universal = UnifiedKeyboardStore.active(context)
+        val panelId = CustomKeyboardPanelStore.activeId(context)
+        if (panelId == CustomKeyboardPanelStore.NUMBER_PAD_ID) {
+            activePreset = "UNIVERSAL"
+            fun k(label: String, value: String = label, weight: Float = 1f) = Key(label, value, weight, if (value.startsWith("@")) "special" else "normal")
+            return listOf(
+                listOf(k("7"), k("8"), k("9")),
+                listOf(k("4"), k("5"), k("6")),
+                listOf(k("1"), k("2"), k("3")),
+                listOf(k("⌨", "@main", 1.2f), k("0", "0", 1.8f), k("⌫", "@backspace", 1.2f))
+            )
+        }
+        if (panelId == CustomKeyboardPanelStore.EMOJI_PANEL_ID) {
+            activePreset = "UNIVERSAL"
+            fun e(value: String) = Key(value, value, 1f, "normal")
+            return listOf(
+                listOf(e("😀"), e("😂"), e("🥰"), e("😍"), e("😎"), e("😭")),
+                listOf(e("👍"), e("🙏"), e("❤️"), e("🔥"), e("🎉"), e("✨")),
+                listOf(e("🤔"), e("👏"), e("💯"), e("😴"), e("🥳"), e("💀")),
+                listOf(Key("⌨", "@main", 1.2f, "special"))
+            )
+        }
+        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else UnifiedKeyboardStore.active(context)
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
@@ -867,7 +905,7 @@ class KeyCraftKeyboardView(
         }
 
         val bottomY = top + activeRows.size * (rowHeight + gap)
-        val bottomKeys = if (isPcFull) emptyList() else if (splitConfig.enabled) listOf(
+        val bottomKeys = if (isPcFull || activePreset == "UNIVERSAL") emptyList() else if (splitConfig.enabled) listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),
             Key("space", "space", 2.3f),
