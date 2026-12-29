@@ -695,9 +695,14 @@ class KeyCraftKeyboardView(
                 canvas.drawColor(theme.backgroundColor)
             }
         } else if (theme.gradientEnabled) {
+            val stops = (theme.gradientColors.takeIf { it.size >= 2 }
+                ?: listOf(theme.backgroundColor, theme.gradientEndColor)).take(8)
+            val radians = Math.toRadians(theme.gradientAngle.toDouble())
+            val dx = (kotlin.math.sin(radians) * width * 0.5).toFloat()
+            val dy = (kotlin.math.cos(radians) * height * 0.5).toFloat()
             bg.shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                theme.backgroundColor, theme.gradientEndColor, Shader.TileMode.CLAMP
+                width / 2f - dx, height / 2f - dy, width / 2f + dx, height / 2f + dy,
+                stops.toIntArray(), null, Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
             bg.shader = null
@@ -746,11 +751,11 @@ class KeyCraftKeyboardView(
                     barBottom
                 )
                 val suggestionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = theme.keyColor
+                    color = theme.suggestionBackgroundColor.takeIf { it != 0 } ?: theme.keyColor
                 }
                 canvas.drawRoundRect(rect, 9f * density, 9f * density, suggestionPaint)
                 val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = theme.textColor
+                    color = theme.suggestionTextColor.takeIf { it != 0 } ?: theme.textColor
                     textAlign = Paint.Align.CENTER
                     textSize = 15f * density
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -834,8 +839,32 @@ class KeyCraftKeyboardView(
                     val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
                     canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
                 }
-                val normalFill = if (key.keyColor != null) Paint(keyPaint).apply { color = key.keyColor } else keyPaint
-                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else normalFill)
+                val isFunctionKey = key.value.startsWith("pc:") || key.value.startsWith("pcmode:") ||
+                    key.value in listOf("ctrl", "alt", "meta", "tab", "escape", "delete")
+                val configuredKeyColor = when {
+                    accent && theme.specialKeyColor != 0 -> theme.specialKeyColor
+                    isFunctionKey && theme.functionKeyColor != 0 -> theme.functionKeyColor
+                    else -> key.keyColor ?: theme.keyColor
+                }
+                val normalFill = Paint(keyPaint).apply { color = configuredKeyColor }
+                if (theme.keyShadowEnabled) {
+                    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.keyShadowColor }
+                    val shadowRect = RectF(drawRect).apply { offset(0f, 2f * density) }
+                    canvas.drawRoundRect(shadowRect, keyRadius, keyRadius, shadow)
+                }
+                if (theme.keyGradientEnabled && theme.keyGradientEndColor != 0) {
+                    normalFill.shader = LinearGradient(
+                        drawRect.left, drawRect.top, drawRect.left, drawRect.bottom,
+                        configuredKeyColor, theme.keyGradientEndColor, Shader.TileMode.CLAMP
+                    )
+                }
+                if (animating && theme.pressedKeyColor != 0 && progress > 0f) {
+                    val pressedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.pressedKeyColor }
+                    canvas.drawRoundRect(drawRect, keyRadius, keyRadius, pressedFill)
+                } else {
+                    canvas.drawRoundRect(drawRect, keyRadius, keyRadius, if (accent && theme.specialKeyColor == 0) accentPaint else normalFill)
+                }
+                normalFill.shader = null
                 if (theme.borderWidthDp > 0f) {
                     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
