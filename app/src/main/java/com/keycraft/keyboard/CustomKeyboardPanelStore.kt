@@ -8,7 +8,8 @@ data class CustomKeyboardPanel(
     val id: String,
     val name: String,
     val code: String,
-    val aliases: List<String> = emptyList()
+    val aliases: List<String> = emptyList(),
+    val sourceTemplate: String? = null
 )
 
 object CustomKeyboardPanelStore {
@@ -23,13 +24,9 @@ object CustomKeyboardPanelStore {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun slug(value: String): String = value.lowercase()
-        .replace(Regex("[^a-z0-9_]+"), "_")
-        .trim('_')
-        .take(16)
-        .ifBlank { "panel" }
+        .replace(Regex("[^a-z0-9_]+"), "_").trim('_').take(16).ifBlank { "panel" }
 
-    private fun uniqueCode(context: Context, preferred: String): String {
-        val used = all(context).map { it.code }.toSet() + setOf("main", "numpad", "emoji")
+    private fun uniqueCode(preferred: String, used: Set<String>): String {
         val base = slug(preferred)
         if (base !in used) return base
         for (i in 2..999) {
@@ -40,51 +37,107 @@ object CustomKeyboardPanelStore {
         return "panel_" + System.currentTimeMillis().toString(36).takeLast(8)
     }
 
-    fun all(context: Context): List<CustomKeyboardPanel> = runCatching {
+    private fun readMetadata(context: Context): List<CustomKeyboardPanel> = runCatching {
         val array = JSONArray(prefs(context).getString(DATA, "[]") ?: "[]")
         buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val id = item.optString("id")
                 val name = item.optString("name")
-                if (id.isBlank() || name.isBlank() || UnifiedKeyboardStore.get(context, id) == null) continue
-                val defaultCode = id.replace("-", "").take(8).lowercase()
-                val code = item.optString("code").ifBlank { defaultCode }
+                if (id.isBlank() || name.isBlank()) continue
                 val aliasesJson = item.optJSONArray("aliases") ?: JSONArray()
                 val aliases = buildList {
                     for (index in 0 until aliasesJson.length()) {
                         aliasesJson.optString(index).takeIf { it.isNotBlank() }?.let(::add)
                     }
                 }
-                add(CustomKeyboardPanel(id, name, code, aliases))
+                add(CustomKeyboardPanel(
+                    id, name,
+                    item.optString("code").ifBlank { id.replace("-", "").take(8).lowercase() },
+                    aliases, item.optString("sourceTemplate").takeIf { it.isNotBlank() && it != "null" }
+                ))
             }
         }
     }.getOrDefault(emptyList())
 
     private fun save(context: Context, panels: List<CustomKeyboardPanel>): Boolean {
         val array = JSONArray()
-        panels.forEach { panel ->
+        panels.distinctBy { it.id }.forEach { panel ->
             val aliases = JSONArray().also { a -> panel.aliases.distinct().forEach(a::put) }
             array.put(JSONObject().put("id", panel.id).put("name", panel.name)
-                .put("code", panel.code).put("aliases", aliases))
+                .put("code", panel.code).put("aliases", aliases)
+                .put("sourceTemplate", panel.sourceTemplate ?: JSONObject.NULL))
         }
         return prefs(context).edit().putString(DATA, array.toString()).commit()
+    }
+
+    private fun currentMainId(context: Context, layouts: List<UnifiedKeyboardLayout>): String? {
+        val saved = prefs(context).getString(MAIN_LAYOUT, null)
+        if (!saved.isNullOrBlank() && layouts.any { it.id == saved }) return saved
+        val active = UnifiedKeyboardStore.active(context)?.id
+        val candidate = active?.takeIf { id -> layouts.any { it.id == id } }
+            ?: layouts.firstOrNull()?.id
+        if (candidate != null) prefs(context).edit().putString(MAIN_LAYOUT, candidate).apply()
+        return candidate
+    }
+
+    /** Shared index: every layout saved by Layout Studio is visible here automatically. */
+    fun all(context: Context): List<CustomKeyboardPanel> {
+        val layouts = UnifiedKeyboardStore.all(context)
+        val mainId = currentMainId(context, layouts)
+        val current = readMetadata(context).filter { item -> layouts.any { it.id == item.id } && item.id != mainId }
+            .toMutableList()
+        val used = current.map { it.code }.toMutableSet() + setOf("main", "numpad", "emoji")
+
+        layouts.filter { it.id != mainId && current.none { entry -> entry.id == it.id } }.forEach { layout ->
+            val entry = CustomKeyboardPanel(layout.id, layout.name, uniqueCode(layout.name, used))
+            used += entry.code
+            current += entry
+        }
+
+        // Starter language layouts are surfaced here as built-in templates. Their editable
+        // copies are stored in the same UnifiedKeyboardStore used by Layout Studio.
+        listOf("Arabic", "Chinese").forEach { templateName ->
+            if (current.none { it.sourceTemplate == templateName }) {
+                val template = UniversalBuiltInLayouts.create(templateName)
+                val copy = UnifiedKeyboardStore.duplicate(context, template, "$templateName (Built-in)")
+                if (copy != null) {
+                    val entry = CustomKeyboardPanel(copy.id, copy.name, uniqueCode(templateName, used), sourceTemplate = templateName)
+                    used += entry.code
+                    current += entry
+                }
+            }
+        }
+        if (current != readMetadata(context)) save(context, current)
+        return current
     }
 
     fun create(context: Context, name: String): CustomKeyboardPanel? {
         val clean = name.trim().take(80)
         if (clean.isBlank()) return null
         val layout = UnifiedKeyboardStore.createBlank(context, clean) ?: return null
-        val panel = CustomKeyboardPanel(layout.id, clean, uniqueCode(context, clean))
-        return panel.takeIf { save(context, all(context) + it) }
+        val current = all(context)
+        val used = current.map { it.code }.toSet() + setOf("main", "numpad", "emoji")
+        val panel = CustomKeyboardPanel(layout.id, clean, uniqueCode(clean, used))
+        return panel.takeIf { save(context, current + panel) }
+    }
+
+    fun registerLayout(context: Context, layout: UnifiedKeyboardLayout): CustomKeyboardPanel? {
+        val current = all(context)
+        current.firstOrNull { it.id == layout.id }?.let { return it }
+        val used = current.map { it.code }.toSet() + setOf("main", "numpad", "emoji")
+        val panel = CustomKeyboardPanel(layout.id, layout.name, uniqueCode(layout.name, used))
+        return panel.takeIf { save(context, current + panel) }
     }
 
     fun rename(context: Context, id: String, name: String): CustomKeyboardPanel? {
         val clean = name.trim().take(80)
         if (clean.isBlank()) return null
-        UnifiedKeyboardStore.rename(context, id, clean) ?: return null
-        val updated = all(context).firstOrNull { it.id == id }?.copy(name = clean) ?: return null
-        return updated.takeIf { save(context, all(context).map { if (it.id == id) updated else it }) }
+        val updatedLayout = UnifiedKeyboardStore.rename(context, id, clean) ?: return null
+        val current = all(context)
+        val old = current.firstOrNull { it.id == id } ?: return null
+        val updated = old.copy(name = updatedLayout.name)
+        return updated.takeIf { save(context, current.map { if (it.id == id) updated else it }) }
     }
 
     fun updateCode(context: Context, id: String, rawCode: String): CustomKeyboardPanel? {
@@ -109,8 +162,7 @@ object CustomKeyboardPanelStore {
         if (candidate == "numpad" || candidate == NUMBER_PAD_ID) return NUMBER_PAD_ID
         if (candidate == "emoji" || candidate == EMOJI_PANEL_ID) return EMOJI_PANEL_ID
         return all(context).firstOrNull {
-            it.id.equals(candidate, true) ||
-                it.code.equals(candidate, true) ||
+            it.id.equals(candidate, true) || it.code.equals(candidate, true) ||
                 it.aliases.any { alias -> alias.equals(candidate, true) }
         }?.id
     }
@@ -121,22 +173,15 @@ object CustomKeyboardPanelStore {
         }
 
     fun setDefaultPanel(context: Context, id: String?): Boolean {
-        if (id != null && id != NUMBER_PAD_ID && id != EMOJI_PANEL_ID &&
-            all(context).none { it.id == id }) return false
+        if (id != null && id != NUMBER_PAD_ID && id != EMOJI_PANEL_ID && all(context).none { it.id == id }) return false
         val editor = prefs(context).edit()
         if (id == null) editor.remove(DEFAULT_PANEL) else editor.putString(DEFAULT_PANEL, id)
         return editor.commit()
     }
 
     fun mainLayoutId(context: Context): String? {
-        val stored = prefs(context).getString(MAIN_LAYOUT, null)
-        if (!stored.isNullOrBlank() && UnifiedKeyboardStore.get(context, stored) != null) return stored
-        val panelIds = all(context).map { it.id }.toSet()
-        val active = UnifiedKeyboardStore.active(context)
-        val candidate = active?.id?.takeIf { it !in panelIds }
-            ?: UnifiedKeyboardStore.all(context).firstOrNull { it.id !in panelIds }?.id
-        if (candidate != null) prefs(context).edit().putString(MAIN_LAYOUT, candidate).apply()
-        return candidate
+        val layouts = UnifiedKeyboardStore.all(context)
+        return currentMainId(context, layouts)
     }
 
     fun mainLayout(context: Context): UnifiedKeyboardLayout? =
@@ -144,16 +189,21 @@ object CustomKeyboardPanelStore {
 
     fun beginEditing(context: Context, panelId: String): Boolean {
         val current = UnifiedKeyboardStore.active(context)?.id
-        if (current != panelId && current != null && all(context).none { it.id == current }) {
-            prefs(context).edit().putString(MAIN_LAYOUT, current).apply()
-        } else mainLayoutId(context)
+        if (current != panelId && current != null && current != mainLayoutId(context)) {
+            // The editor is selecting a record from the shared library; do not change its identity.
+        }
         return UnifiedKeyboardStore.setActive(context, panelId)
     }
 
     fun finishEditing(context: Context) {
         val main = mainLayoutId(context)
-        if (main != null) UnifiedKeyboardStore.setActive(context, main)
-        else UnifiedKeyboardStore.clearActive(context)
+        if (main != null) UnifiedKeyboardStore.setActive(context, main) else UnifiedKeyboardStore.clearActive(context)
+    }
+
+    fun duplicate(context: Context, id: String): CustomKeyboardPanel? {
+        val source = UnifiedKeyboardStore.get(context, id) ?: return null
+        val copy = UnifiedKeyboardStore.duplicate(context, source) ?: return null
+        return registerLayout(context, copy)
     }
 
     fun delete(context: Context, id: String): Boolean {
@@ -162,8 +212,25 @@ object CustomKeyboardPanelStore {
         val ok = save(context, current.filterNot { it.id == id })
         if (ok) {
             if (prefs(context).getString(MAIN_LAYOUT, null) == id) prefs(context).edit().remove(MAIN_LAYOUT).apply()
+            if (prefs(context).getString(DEFAULT_PANEL, null) == id) prefs(context).edit().remove(DEFAULT_PANEL).apply()
             UnifiedKeyboardStore.delete(context, id)
         }
         return ok
+    }
+
+    fun exportPanelJson(context: Context, id: String): String? {
+        val layout = UnifiedKeyboardStore.get(context, id) ?: return null
+        return UnifiedKeyboardStore.exportJson(layout)
+    }
+
+    fun exportAllJson(context: Context): String {
+        val layouts = all(context).mapNotNull { UnifiedKeyboardStore.get(context, it.id) }
+        return UnifiedKeyboardStore.exportLayoutsJson(layouts)
+    }
+
+    fun importJson(context: Context, raw: String): List<CustomKeyboardPanel>? {
+        val imported = UnifiedKeyboardStore.importLayoutsJson(context, raw) ?: return null
+        val registered = imported.mapNotNull { registerLayout(context, it) }
+        return registered.takeIf { it.size == imported.size }
     }
 }
