@@ -158,7 +158,8 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
                         if (CustomKeyboardPanelStore.beginEditing(context, panel.id)) editing = panel
                         else notice = "Could not open layout."
                     },
-                    onRenameName = { rename = panel; name = panel.name }
+                    onRenameName = { rename = panel; name = panel.name },
+                    canDelete = !builtIn
                 )
             }
 
