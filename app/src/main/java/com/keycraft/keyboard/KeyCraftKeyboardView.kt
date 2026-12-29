@@ -780,7 +780,7 @@ class KeyCraftKeyboardView(
         // Other layouts keep their normal bottom action row.
         val pcConfig = if (isPcFull) PcKeyboardStore.load(context) else PcKeyboardConfig()
         val rowHeight = (height - top - 10f * density) /
-            (activeRows.size + if (isPcFull) 0.2f else 1.25f) *
+            (activeRows.size + if (isPcFull || activePreset == "UNIVERSAL") 0.2f else 1.25f) *
             (if (isPcFull) pcConfig.keySizePercent / 100f else 1f)
         val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
