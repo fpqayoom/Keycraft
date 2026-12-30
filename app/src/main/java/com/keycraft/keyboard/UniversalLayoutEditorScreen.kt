@@ -287,7 +287,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("STARTER TEMPLATES", color = UniversalCyan, fontWeight = FontWeight.Bold)
-                    listOf("English", "Arabic", "Chinese").forEach { name ->
+                    (KeyboardTemplates.names + listOf("English", "Arabic", "Chinese")).forEach { name ->
                         OutlinedButton(onClick = {
                             val template = UniversalBuiltInLayouts.create(name)
                             val copy = UnifiedKeyboardStore.duplicate(context, template, "$name (Custom)")
@@ -362,6 +362,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
 
 internal object UniversalBuiltInLayouts {
     fun create(name: String): UnifiedKeyboardLayout {
+        KeyboardTemplates.create(name)?.let { return it }
         val id = "builtin-${name.lowercase()}"
         val rows = when (name) {
             "Arabic" -> listOf("ضصثقفغعهخح", "شسيبلاتنم", "ئءؤرلاىةوز")

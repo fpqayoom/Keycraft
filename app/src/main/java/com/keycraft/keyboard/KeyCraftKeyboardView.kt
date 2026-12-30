@@ -485,7 +485,8 @@ class KeyCraftKeyboardView(
                 listOf(Key("⌨", "@main", 1.2f, "special"))
             )
         }
-        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else CustomKeyboardPanelStore.mainLayout(context)
+        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else KeyboardTemplates.forLanguage(Languages.active(context))
+            ?: CustomKeyboardPanelStore.mainLayout(context)
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
@@ -660,6 +661,7 @@ class KeyCraftKeyboardView(
         activePreset = LayoutStore.getActive(context).preset
         val pcMode = if (activePreset == "PC Full") PcKeyboardStore.load(context).activeMode else "FULL"
         val desiredHeight = (FloatingKeyboardStore.keyboardHeightDp(context, floatingMode) *
+            KeyboardSizeStore.load(context).height *
             resources.displayMetrics.density).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }

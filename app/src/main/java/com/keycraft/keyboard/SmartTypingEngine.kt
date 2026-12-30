@@ -206,35 +206,82 @@ object SmartTypingEngine {
             .apply()
     }
 
+    /** Words ordered from most to least frequent, loaded once from assets. */
+    private class Lexicon(val words: List<String>) {
+        val rank = HashMap<String, Int>(words.size * 2).apply { words.forEachIndexed { i, w -> put(w, i) } }
+        val sorted = words.sorted()
+        val byLength = words.take(20_000).groupBy { it.length }
+    }
+
+    @Volatile private var loaded: Pair<String, Lexicon>? = null
+    @Volatile private var loading: String? = null
+    private val empty = Lexicon(emptyList())
+
+    /** Never blocks typing: returns an empty list until the active language has loaded. */
+    private fun lexicon(context: Context): Lexicon {
+        val code = Languages.active(context)
+        val version = Languages.version(context, code)
+        loaded?.let { if (it.first == version) return it.second }
+        synchronized(this) {
+            if (loading != version) {
+                loading = version
+                val app = context.applicationContext
+                Thread {
+                    val next = Lexicon(Languages.words(app, code))
+                    synchronized(this) {
+                        if (loading == version) {
+                            spatialGlideDecoder = GlideDecoder(next.words.take(60_000))
+                            loaded = version to next
+                        }
+                    }
+                }.start()
+            }
+        }
+        return empty
+    }
+
+    fun warmUp(context: Context) { lexicon(context) }
+
+    private fun english(context: Context) = Languages.active(context) == "en"
+
+    private fun isKnown(context: Context, lower: String) =
+        lower in lexicon(context).rank || (english(context) && lower in dictionary) ||
+            loadWords(context).any { it.equals(lower, true) }
+
     fun suggestions(context: Context, prefix: String, previousWords: String = ""): List<String> {
         val config = loadConfig(context)
         if (!config.suggestionsEnabled) return emptyList()
         val personal = if (config.personalDictionaryEnabled) loadWords(context) else emptySet()
         val clean = prefix.trim()
         if (clean.isEmpty()) {
-            if (!config.nextWordEnabled || previousWords.isBlank()) return emptyList()
-            return nextWordSuggestions(context, previousWords, personal).take(3)
+            if (!config.nextWordEnabled) return emptyList()
+            if (!english(context)) return if (previousWords.isBlank()) emptyList()
+                else loadNextWords(context, previousWords).take(3)
+            if (previousWords.isBlank()) return listOf("I", "The", "Thanks")
+            return (nextWordSuggestions(context, previousWords, personal) + listOf("the", "and", "to"))
+                .distinct().take(3)
         }
-
         val learned = if (config.personalizedLearningEnabled) loadFrequencies(context) else emptyMap()
-        val candidates = linkedSetOf<String>()
+        val lex = lexicon(context)
+        val lower = clean.lowercase()
+        val out = linkedSetOf<String>()
+        // What was typed stays first when space would change it.
+        val fixed = autocorrect(context, clean)
+        if (fixed != clean) { out.add(clean); out.add(fixed) }
         if (config.wordCompletionEnabled) {
-            (dictionary + personal + learned.keys).asSequence()
-                .filter { it.startsWith(clean, ignoreCase = true) && !it.equals(clean, true) }
-                .sortedWith(
-                    compareByDescending<String> { learned[it.lowercase()] ?: 0 }
-                        .thenBy { !personal.contains(it) }
-                        .thenBy { it.length }
-                        .thenBy { it }
-                )
-                .take(12)
-                .forEach { candidates.add(matchCase(clean, it)) }
+            val start = lex.sorted.binarySearch(lower).let { if (it < 0) -it - 1 else it }
+            val completions = generateSequence(start) { it + 1 }
+                .takeWhile { it < lex.sorted.size && lex.sorted[it].startsWith(lower) }
+                .map { lex.sorted[it] }
+            val own = (personal.asSequence() + learned.keys.asSequence())
+                .filter { it.startsWith(lower, ignoreCase = true) }
+            (completions + own).filter { it.length > lower.length }.distinct()
+                .sortedBy { (lex.rank[it] ?: 5_000) / (1 + 4 * (learned[it.lowercase()] ?: 0)) }
+                .take(3).forEach { out.add(matchCase(clean, it)) }
         }
-        if (config.spellingCheckEnabled && clean.length >= 3) {
-            spellingCandidates(context, clean, 5).forEach { candidates.add(matchCase(clean, it)) }
-        }
-        emojiSuggestions(clean).forEach { candidates.add(it) }
-        return candidates.take(3)
+        if (clean.length >= 3) spellingCandidates(context, clean, 3).forEach { out.add(matchCase(clean, it)) }
+        emojiSuggestions(clean).firstOrNull()?.let { return out.take(2) + it }
+        return out.take(3)
     }
 
     /**
@@ -251,9 +298,8 @@ object SmartTypingEngine {
         centers: Map<Char, Pair<Float, Float>>,
         keyWidth: Float
     ): List<String> {
-        val decoder = spatialGlideDecoder ?: synchronized(this) {
-            spatialGlideDecoder ?: GlideDecoder(dictionary).also { spatialGlideDecoder = it }
-        }
+        lexicon(context)
+        val decoder = spatialGlideDecoder ?: return emptyList()
         val boosts = HashMap<String, Float>()
         if (loadConfig(context).personalDictionaryEnabled) {
             loadWords(context).forEach { boosts[it.lowercase()] = 2f }
@@ -267,6 +313,7 @@ object SmartTypingEngine {
     }
 
     fun decodeGlidePath(context: Context, rawPath: String): List<String> {
+        if (!english(context)) return emptyList()
         val path = rawPath.lowercase().filter { it in 'a'..'z' }
             .fold(StringBuilder()) { out, ch ->
                 if (out.isEmpty() || out.last() != ch) out.append(ch)
@@ -338,11 +385,11 @@ object SmartTypingEngine {
         val config = loadConfig(context)
         if (!config.personalizedLearningEnabled || !learningDataIsValid(context)) return
         val clean = word.trim().lowercase()
-        if (clean.length < 2 || clean.length > 40 || clean.any { !it.isLetter() && it != '\'' && it != '-' }) return
+        if (clean.length < 2 || clean.length > 40 || clean.any { !isWordChar(it) && it != '\'' && it != '-' }) return
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val frequencies = loadFrequencies(context).toMutableMap()
         frequencies[clean] = ((frequencies[clean] ?: 0) + 1).coerceAtMost(500)
-        val sorted = frequencies.entries.sortedByDescending { it.value }.take(1500)
+        val sorted = frequencies.entries.sortedByDescending { it.value }.take(8000)
         val freqJson = JSONObject()
         sorted.forEach { (key, value) -> freqJson.put(key, value) }
         val previous = previousWords.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(2)
@@ -372,14 +419,17 @@ object SmartTypingEngine {
     fun spellingCandidates(context: Context, word: String, limit: Int = 3): List<String> {
         if (!loadConfig(context).spellingCheckEnabled) return emptyList()
         val clean = word.trim().lowercase()
-        if (clean.length < 3 || clean in dictionary || loadWords(context).any { it.equals(clean, true) }) return emptyList()
-        val maxDistance = if (clean.length <= 5) 1 else 2
-        return (dictionary + loadWords(context)).distinct().asSequence()
-            .filter { kotlin.math.abs(it.length - clean.length) <= maxDistance }
-            .map { it to editDistance(clean, it, maxDistance) }
-            .filter { (_, distance) -> distance in 1..maxDistance }
+        if (clean.length < 3 || lexicon(context).words.isEmpty() || isKnown(context, clean)) return emptyList()
+        val lex = lexicon(context)
+        val max = if (clean.length <= 6) 1 else 2
+        return (clean.length - max..clean.length + max).asSequence()
+            .flatMap { lex.byLength[it].orEmpty().asSequence() }
+            .map { it to editDistance(clean, it, max) }
+            .filter { it.second <= max }
+            // Fewest edits, then same first letter, then the more common word.
             .sortedWith(compareBy<Pair<String, Int>> { it.second }
-                .thenBy { kotlin.math.abs(it.first.length - clean.length) })
+                .thenBy { it.first.first() != clean.first() }
+                .thenBy { lex.rank[it.first] ?: Int.MAX_VALUE })
             .take(limit).map { it.first }.toList()
     }
 
@@ -387,20 +437,22 @@ object SmartTypingEngine {
         val config = loadConfig(context)
         if (!config.autocorrectEnabled || word.isBlank()) return word
         val lower = word.lowercase()
-        if (loadWords(context).any { it.equals(lower, true) } || lower in dictionary) return word
-        val exact = corrections[lower]
-        val corrected = exact ?: when (config.autocorrectMode) {
-            AutocorrectMode.CONSERVATIVE -> null
-            AutocorrectMode.BALANCED -> spellingCandidates(context, lower, 2).singleOrNull()
-            AutocorrectMode.AGGRESSIVE -> spellingCandidates(context, lower, 2).firstOrNull()
-        } ?: return word
-        return if (word.first().isUpperCase()) corrected.replaceFirstChar { it.uppercase() } else corrected
+        if (loadWords(context).any { it.equals(lower, true) }) return word
+        if (english(context) && lower == "i") return "I"
+        corrections[lower]?.takeIf { english(context) }?.let { return matchCase(word, it) }
+        // Acronyms and mixed-case names are left as typed.
+        if (lower.length < 3 || word.drop(1).any { it.isUpperCase() } || isKnown(context, lower)) return word
+        if (config.autocorrectMode == AutocorrectMode.CONSERVATIVE) return word
+        if ((loadFrequencies(context)[lower] ?: 0) >= 2) return word
+        if (config.autocorrectMode == AutocorrectMode.BALANCED && lower.length < 4 && lower != "teh") return word
+        val best = spellingCandidates(context, lower, 1).firstOrNull() ?: return word
+        return matchCase(word, best)
     }
 
     fun addWord(context: Context, word: String) {
         if (!personalWordsDataIsValid(context)) return
         val clean = word.trim()
-        if (clean.length < 2 || clean.length > 40 || clean.any { !it.isLetter() && it != '\'' && it != '-' }) return
+        if (clean.length < 2 || clean.length > 40 || clean.any { !isWordChar(it) && it != '\'' && it != '-' }) return
         val words = loadWords(context).toMutableSet()
         words.add(clean)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -429,7 +481,7 @@ object SmartTypingEngine {
         if (array.length() > 5000) return false
         for (i in 0 until array.length()) {
             val word = array.optString(i)
-            if (word.length !in 2..40 || word.any { !it.isLetter() && it != '\'' && it != '-' }) return false
+            if (word.length !in 2..40 || word.any { !isWordChar(it) && it != '\'' && it != '-' }) return false
         }
         true
     }.getOrDefault(false)
@@ -437,7 +489,7 @@ object SmartTypingEngine {
     private fun learningDataIsValid(context: Context): Boolean = runCatching {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val frequencies = JSONObject(prefs.getString(FREQUENCIES, "{}") ?: "{}")
-        if (frequencies.length() > 2000) return false
+        if (frequencies.length() > 10000) return false
         val frequencyKeys = frequencies.keys()
         while (frequencyKeys.hasNext()) {
             val word = frequencyKeys.next()
@@ -492,18 +544,20 @@ object SmartTypingEngine {
 
     private fun editDistance(a: String, b: String, cutoff: Int): Int {
         if (kotlin.math.abs(a.length - b.length) > cutoff) return cutoff + 1
+        var older = IntArray(b.length + 1)
         var previous = IntArray(b.length + 1) { it }
+        var current = IntArray(b.length + 1)
         for (i in a.indices) {
-            val current = IntArray(b.length + 1)
             current[0] = i + 1
-            var rowMin = current[0]
+            var low = i + 1
             for (j in b.indices) {
-                current[j + 1] = minOf(current[j] + 1, previous[j + 1] + 1,
-                    previous[j] + if (a[i] == b[j]) 0 else 1)
-                rowMin = minOf(rowMin, current[j + 1])
+                var v = minOf(current[j] + 1, previous[j + 1] + 1, previous[j] + if (a[i] == b[j]) 0 else 1)
+                if (i > 0 && j > 0 && a[i] == b[j - 1] && a[i - 1] == b[j]) v = minOf(v, older[j - 1] + 1)
+                current[j + 1] = v
+                low = minOf(low, v)
             }
-            if (rowMin > cutoff) return cutoff + 1
-            previous = current
+            if (low > cutoff) return cutoff + 1
+            val spare = older; older = previous; previous = current; current = spare
         }
         return previous[b.length]
     }

@@ -109,13 +109,20 @@ class KeyCraftImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        return KeyCraftKeyboardView(this, { action -> handleAction(action) }, { word ->
+        SmartTypingEngine.warmUp(this)
+        val view = KeyCraftKeyboardView(this, { action -> handleAction(action) }, { word ->
             applySuggestion(word)
         }, { dx, dy -> moveFloatingWindow(dx, dy) }).also { keyboardView = it }
+        return KeyboardFrame(this, view) { FloatingKeyboardStore.load(this).enabled }
     }
 
     private fun handleAction(action: KeyboardAction) {
         val connection = currentInputConnection ?: return
+        if (action == KeyboardAction.Backspace && removeGlide(connection)) {
+            updateSuggestions()
+            return
+        }
+        glideWords = emptyList()
         when (action) {
             is KeyboardAction.Commit -> handleTypedText(action.text)
             KeyboardAction.OpenClipboard -> {
@@ -123,9 +130,7 @@ class KeyCraftImeService : InputMethodService() {
                 clipboardPickerOpen = true
                 keyboardView?.setSuggestions(ClipboardHistoryStore.items(this).take(3).map { it.text })
             }
-            is KeyboardAction.GlideCandidates -> {
-                keyboardView?.setSuggestions(action.words.take(3))
-            }
+            is KeyboardAction.GlideCandidates -> commitGlide(connection, action.words)
             KeyboardAction.Backspace -> {
                 if (composingWord.isNotEmpty()) {
                     composingWord = composingWord.dropLast(1)
@@ -147,7 +152,13 @@ class KeyCraftImeService : InputMethodService() {
             KeyboardAction.Enter -> {
                 if (!finishCurrentWord()) connection.commitText("\n", 1)
             }
-            KeyboardAction.SwitchLayout -> LayoutStore.activateNext(this)
+            KeyboardAction.SwitchLayout -> {
+                finishCurrentWord()
+                previousWords = ""
+                if (Languages.next(this)) SmartTypingEngine.warmUp(this) else LayoutStore.activateNext(this)
+                keyboardView?.refreshKeyboard()
+                updateSuggestions()
+            }
             KeyboardAction.Tab -> {
                 if (!finishCurrentWord()) connection.commitText("\t", 1)
             }
@@ -203,7 +214,7 @@ class KeyCraftImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         text.forEach { char ->
             when {
-                char.isLetter() || (char == '\'' && composingWord.isNotEmpty()) || (char == ';' && composingWord.isEmpty()) -> {
+                isWordChar(char) || (char == '\'' && composingWord.isNotEmpty()) || (char == ';' && composingWord.isEmpty()) -> {
                     composingWord += char
                     connection.setComposingText(composingWord, 1)
                     syncComposingRange(connection)
@@ -288,6 +299,14 @@ class KeyCraftImeService : InputMethodService() {
     private fun applySuggestion(word: String) {
         if (isSensitiveEditor()) return
         val connection = currentInputConnection ?: return
+        // Tapping an alternative swaps out the glided word.
+        if (word in glideWords && removeGlide(connection)) {
+            connection.commitText("$word ", 1)
+            previousWords = "$previousWords $word".trim().split(' ').takeLast(2).joinToString(" ")
+            updateSuggestions()
+            return
+        }
+        glideWords = emptyList()
         if (clipboardPickerOpen) {
             connection.commitText(word, 1)
             connection.finishComposingText()
@@ -342,6 +361,34 @@ class KeyCraftImeService : InputMethodService() {
         updateSuggestions()
     }
 
+    private var glideWords: List<String> = emptyList()
+
+    private fun commitGlide(connection: android.view.inputmethod.InputConnection, words: List<String>) {
+        if (words.isEmpty() || isSensitiveEditor()) return
+        finishCurrentWord()
+        val before = connection.getTextBeforeCursor(1, 0)?.lastOrNull()
+        if (before != null && !before.isWhitespace()) connection.commitText(" ", 1)
+        val caps = connection.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) != 0
+        glideWords = words.map { w ->
+            val word = w.lowercase()
+            if (caps || word == "i" || word.startsWith("i'")) word.replaceFirstChar { it.uppercase() } else word
+        }
+        val first = glideWords.first()
+        connection.commitText("$first ", 1)
+        SmartTypingEngine.recordWord(this, first, previousWords)
+        previousWords = "$previousWords $first".trim().split(' ').takeLast(2).joinToString(" ")
+        keyboardView?.setSuggestions(glideWords.take(3))
+    }
+
+    /** Backspace right after a glide removes the whole word. */
+    private fun removeGlide(connection: android.view.inputmethod.InputConnection): Boolean {
+        val inserted = (glideWords.firstOrNull() ?: return false) + " "
+        if (connection.getTextBeforeCursor(inserted.length, 0)?.toString() != inserted) return false
+        connection.deleteSurroundingText(inserted.length, 0)
+        glideWords = emptyList()
+        return true
+    }
+
     private fun updateSuggestions() {
         val items = if (isSensitiveEditor() || composingWord.startsWith(";")) mutableListOf()
             else SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
@@ -363,6 +410,8 @@ class KeyCraftImeService : InputMethodService() {
         undoCorrected = null
         keyboardView?.refreshKeyboard()
         keyboardView?.showMainPanel()
+        keyboardView?.requestLayout()
+        glideWords = emptyList()
         applyFloatingWindow()
         updateSuggestions()
     }

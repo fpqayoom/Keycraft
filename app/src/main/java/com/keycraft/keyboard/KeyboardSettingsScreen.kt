@@ -141,6 +141,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 )
             }
 
+            LanguageSection(context)
+
+            KeyboardSizeSection(context)
+
             SettingsSection("KEY ANIMATIONS", "Customize the visual response when a key is pressed") {
                 var animation by remember { mutableStateOf(KeyPressAnimationStore.load(context)) }
                 fun saveAnimation(next: KeyPressAnimationConfig) { animation=next; KeyPressAnimationStore.save(context,next) }

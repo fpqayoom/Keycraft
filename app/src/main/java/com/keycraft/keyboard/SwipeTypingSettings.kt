@@ -8,7 +8,7 @@ import android.content.Context
  */
 data class SwipeTypingConfig(
     val enabled: Boolean = true,
-    val glideTypingEnabled: Boolean = false,
+    val glideTypingEnabled: Boolean = true,
     val minimumDistanceDp: Float = 24f,
     val maximumGestureDurationMs: Long = 650L,
     val diagonalRatio: Float = 0.55f,
@@ -58,7 +58,7 @@ object SwipeTypingSettings {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return SwipeTypingConfig(
             enabled = p.getBoolean(ENABLED, true),
-            glideTypingEnabled = p.getBoolean(GLIDE, false),
+            glideTypingEnabled = p.getBoolean(GLIDE, true),
             minimumDistanceDp = p.getFloat(DISTANCE, 24f).coerceIn(8f, 100f),
             maximumGestureDurationMs = p.getLong(DURATION, 650L).coerceIn(150L, 2000L),
             diagonalRatio = p.getFloat(DIAGONAL, 0.55f).coerceIn(0.25f, 0.9f),

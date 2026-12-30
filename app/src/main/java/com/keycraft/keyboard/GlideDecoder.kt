@@ -7,61 +7,58 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Spatial shape-writing decoder. It compares a sampled finger path with ideal
- * paths through real letter-key centers, then ranks candidates by word frequency.
- * Coordinates are normalized by key width, making scoring density-independent.
+ * Shape-writing decoder (SHARK2 style). A gesture is compared with the ideal path of
+ * each plausible word on the real key positions, then ranked with word frequency.
+ * All distances are measured in key widths, so it is independent of screen density.
+ * [words] must be ordered from most to least frequent.
  */
 class GlideDecoder(words: List<String>) {
     private class Entry(val word: String, val keys: String, val prior: Float)
 
     private fun entry(word: String, rank: Int): Entry? {
         val keys = StringBuilder()
-        for (c in word.lowercase()) {
-            if (c in 'a'..'z') {
-                if (keys.isEmpty() || keys.last() != c) keys.append(c)
-            } else if (c != '\'' && c != '-') return null
+        for (raw in word.lowercase()) {
+            val c = fold(raw)
+            if (c.isLetter()) { if (keys.isEmpty() || keys.last() != c) keys.append(c) }
+            else if (c != '\'' && c != '-') return null
         }
-        // The current built-in lexicon is alphabetically ordered, not frequency-ranked.
-        // Keep its prior neutral; personal and learned-word boosts supply user-specific ranking.
-        return if (keys.isEmpty()) null else Entry(word, keys.toString(), 0f)
+        return if (keys.isEmpty()) null else Entry(word, keys.toString(), ln(rank + 10f))
+    }
+
+    private fun fold(c: Char): Char {
+        if (c.code < 0xC0 || c.code > 0x24F) return c
+        val base = java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD)[0]
+        return if (base in 'a'..'z') base else c
     }
 
     private val entries = words.mapIndexedNotNull { rank, word -> entry(word, rank) }
     private val byFirst = entries.groupBy { it.keys.first() }
     private val known = entries.associateBy { it.word }
 
+    /**
+     * @param x,y raw touch samples. @param centers key centres by lowercase letter.
+     * @param boosts extra score per word (personal dictionary, habits, context).
+     */
     fun decode(
-        x: FloatArray,
-        y: FloatArray,
-        centers: Map<Char, Pair<Float, Float>>,
-        keyWidth: Float,
-        boosts: Map<String, Float> = emptyMap(),
-        limit: Int = 4
+        x: FloatArray, y: FloatArray, centers: Map<Char, Pair<Float, Float>>, keyWidth: Float,
+        boosts: Map<String, Float> = emptyMap(), limit: Int = 4
     ): List<String> {
         if (x.size < 2 || x.size != y.size || keyWidth <= 0f) return emptyList()
         val gx = FloatArray(x.size) { x[it] / keyWidth }
         val gy = FloatArray(y.size) { y[it] / keyWidth }
         val length = pathLength(gx, gy)
         if (length < 0.6f) return emptyList()
-
-        val keyX = FloatArray(26) { Float.NaN }
-        val keyY = FloatArray(26) { Float.NaN }
-        centers.forEach { (c, p) ->
-            if (c in 'a'..'z') {
-                keyX[c - 'a'] = p.first / keyWidth
-                keyY[c - 'a'] = p.second / keyWidth
-            }
-        }
+        val spots = centers.mapValues { it.value.first / keyWidth to it.value.second / keyWidth }
         val gesture = resample(gx, gy)
         val shape = normalize(gesture)
+        // Dense copy used to check that each letter is visited, in order.
         val dense = resample(gx, gy, DENSE)
 
         fun near(c: Char, px: Float, py: Float, radius: Float): Boolean {
-            val i = c - 'a'
-            return !keyX[i].isNaN() && hypot(keyX[i] - px, keyY[i] - py) <= radius
+            val spot = spots[c] ?: return false
+            return hypot(spot.first - px, spot.second - py) <= radius
         }
-
-        val starts = ('a'..'z').filter { near(it, gx.first(), gy.first(), 1.4f) }
+        val starts = spots.keys.filter { near(it, gx.first(), gy.first(), 1.4f) }
         val extra = boosts.keys.filter { it !in known }.mapNotNull { entry(it, 8000) }
         val candidates = starts.asSequence().flatMap { byFirst[it].orEmpty().asSequence() } +
             extra.asSequence().filter { it.keys.first() in starts }
@@ -71,13 +68,14 @@ class GlideDecoder(words: List<String>) {
         for (e in candidates) {
             val keys = e.keys
             if (keys.length < 2 || !near(keys.last(), gx.last(), gy.last(), 1.7f)) continue
-            if (keys.any { keyX[it - 'a'].isNaN() }) continue
-            val tx = FloatArray(keys.length) { keyX[keys[it] - 'a'] }
-            val ty = FloatArray(keys.length) { keyY[keys[it] - 'a'] }
+            if (keys.any { it !in spots }) continue
+            val tx = FloatArray(keys.length) { spots.getValue(keys[it]).first }
+            val ty = FloatArray(keys.length) { spots.getValue(keys[it]).second }
             val ideal = pathLength(tx, ty)
             if (ideal > length * 1.5f + 1.5f || ideal < length * 0.55f - 1.5f) continue
 
-            val language = (boosts[e.word] ?: 0f) - LANGUAGE_WEIGHT * e.prior
+            val boost = boosts[e.word] ?: 0f
+            val language = boost - LANGUAGE_WEIGHT * e.prior
             if (best.size == limit && language <= worst) continue
 
             val template = resample(tx, ty)
@@ -85,10 +83,7 @@ class GlideDecoder(words: List<String>) {
             var weight = 0f
             for (i in 0 until N) {
                 val w = 1f + abs(i - (N - 1) / 2f) / N
-                location += w * hypot(
-                    gesture[2 * i] - template[2 * i],
-                    gesture[2 * i + 1] - template[2 * i + 1]
-                )
+                location += w * hypot(gesture[2 * i] - template[2 * i], gesture[2 * i + 1] - template[2 * i + 1])
                 weight += w
             }
             location /= weight
@@ -98,18 +93,13 @@ class GlideDecoder(words: List<String>) {
             val normalized = normalize(template)
             var form = 0f
             for (i in 0 until N) {
-                form += hypot(
-                    shape[2 * i] - normalized[2 * i],
-                    shape[2 * i + 1] - normalized[2 * i + 1]
-                )
+                form += hypot(shape[2 * i] - normalized[2 * i], shape[2 * i + 1] - normalized[2 * i + 1])
             }
             form /= N
             score -= form * form / (2 * 0.14f * 0.14f)
             score -= MISS_WEIGHT * missed(dense, tx, ty)
-            score -= 0.35f * (
-                hypot(gx.first() - tx.first(), gy.first() - ty.first()) +
-                    hypot(gx.last() - tx.last(), gy.last() - ty.last())
-                )
+            score -= 0.35f * (hypot(gx.first() - tx.first(), gy.first() - ty.first()) +
+                hypot(gx.last() - tx.last(), gy.last() - ty.last()))
             if (best.size < limit || score > worst) {
                 best.removeAll { it.first == e.word }
                 val at = best.indexOfFirst { it.second < score }
@@ -118,12 +108,12 @@ class GlideDecoder(words: List<String>) {
                 if (best.size == limit) worst = best.last().second
             }
         }
-
+        // Reject scribbles instead of inserting an unrelated word.
         val top = best.firstOrNull() ?: return emptyList()
         return if (top.second < MIN_SCORE) emptyList() else best.map { it.first }
     }
 
-    /** Each successive letter must be visited later along the path. */
+    /** Sum of how far the gesture stayed from each letter, visiting letters in order. */
     private fun missed(dense: FloatArray, tx: FloatArray, ty: FloatArray): Float {
         var from = 0
         var total = 0f
@@ -133,16 +123,14 @@ class GlideDecoder(words: List<String>) {
             var i = from
             while (i < DENSE) {
                 val d = hypot(dense[2 * i] - tx[k], dense[2 * i + 1] - ty[k])
-                if (d < closest) {
-                    closest = d
-                    at = i
-                }
+                if (d < closest) { closest = d; at = i }
+                // Stop once a good hit is clearly behind us.
                 if (closest < 0.5f && d > closest + 0.6f) break
                 i++
             }
+            from = at
             val over = max(0f, closest - 0.45f)
             total += min(over * over, 4f)
-            from = (at + 1).coerceAtMost(DENSE - 1)
         }
         return total
     }
@@ -153,6 +141,7 @@ class GlideDecoder(words: List<String>) {
         return sum
     }
 
+    /** [count] equally spaced points, stored as x0,y0,x1,y1… */
     private fun resample(x: FloatArray, y: FloatArray, count: Int = N): FloatArray {
         val out = FloatArray(count * 2)
         val step = pathLength(x, y) / (count - 1)
@@ -160,9 +149,7 @@ class GlideDecoder(words: List<String>) {
         var before = 0f
         for (i in 0 until count) {
             val target = step * i
-            var size = if (segment < x.size) {
-                hypot(x[segment] - x[segment - 1], y[segment] - y[segment - 1])
-            } else 0f
+            var size = if (segment < x.size) hypot(x[segment] - x[segment - 1], y[segment] - y[segment - 1]) else 0f
             while (segment < x.size - 1 && before + size < target) {
                 before += size
                 segment++
@@ -177,27 +164,18 @@ class GlideDecoder(words: List<String>) {
         return out
     }
 
+    /** Centres a path and scales its longer side to 1. */
     private fun normalize(p: FloatArray): FloatArray {
-        var minX = p[0]
-        var maxX = p[0]
-        var minY = p[1]
-        var maxY = p[1]
-        var cx = 0f
-        var cy = 0f
+        var minX = p[0]; var maxX = p[0]; var minY = p[1]; var maxY = p[1]
+        var cx = 0f; var cy = 0f
         for (i in 0 until p.size / 2) {
-            minX = min(minX, p[2 * i])
-            maxX = max(maxX, p[2 * i])
-            minY = min(minY, p[2 * i + 1])
-            maxY = max(maxY, p[2 * i + 1])
-            cx += p[2 * i]
-            cy += p[2 * i + 1]
+            minX = min(minX, p[2 * i]); maxX = max(maxX, p[2 * i])
+            minY = min(minY, p[2 * i + 1]); maxY = max(maxY, p[2 * i + 1])
+            cx += p[2 * i]; cy += p[2 * i + 1]
         }
-        cx /= p.size / 2
-        cy /= p.size / 2
+        cx /= p.size / 2; cy /= p.size / 2
         val scale = max(max(maxX - minX, maxY - minY), 1f)
-        return FloatArray(p.size) {
-            (p[it] - if (it % 2 == 0) cx else cy) / scale
-        }
+        return FloatArray(p.size) { (p[it] - if (it % 2 == 0) cx else cy) / scale }
     }
 
     private companion object {
