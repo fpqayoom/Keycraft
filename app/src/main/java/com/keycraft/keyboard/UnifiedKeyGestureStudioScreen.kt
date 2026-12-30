@@ -1,0 +1,271 @@
+package com.keycraft.keyboard
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val UnifiedGestureNight = Color(0xFF080A14)
+private val UnifiedGesturePanel = Color(0xFF14182A)
+private val UnifiedGestureCyan = Color(0xFF22D3EE)
+private val UnifiedGesturePurple = Color(0xFF8B5CF6)
+
+@Composable
+fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var layouts by remember { mutableStateOf(UnifiedKeyboardStore.all(context)) }
+    var layoutId by remember { mutableStateOf(UnifiedKeyboardStore.active(context)?.id.orEmpty()) }
+    var layoutMenu by remember { mutableStateOf(false) }
+    var keyMenu by remember { mutableStateOf(false) }
+    var config by remember { mutableStateOf(SwipeTypingSettings.load(context)) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val layout = layouts.firstOrNull { it.id == layoutId }
+    val layer = layout?.defaultLayer()
+    val keys = layer?.rows?.flatten().orEmpty()
+    var selectedKeyId by remember(layoutId) { mutableStateOf(keys.firstOrNull()?.id.orEmpty()) }
+    val key = keys.firstOrNull { it.id == selectedKeyId }
+    val panelActions = remember { CustomKeyboardPanelStore.all(context) }
+    val panelActionTokens = listOf(
+        "@numpad" to "Number Pad",
+        "@emoji" to "Emoji"
+    ) + panelActions.map { "@${it.code}" to "${it.name} (@${it.code})" } + listOf("@main" to "Main keyboard")
+    val directions = listOf(
+        "up_left" to "↖ Up-left", "up" to "↑ Up", "up_right" to "↗ Up-right",
+        "left" to "← Left", "right" to "→ Right",
+        "down_left" to "↙ Down-left", "down" to "↓ Down", "down_right" to "↘ Down-right"
+    )
+
+    fun updateConfig(next: SwipeTypingConfig) {
+        config = next
+        SwipeTypingSettings.save(context, next)
+    }
+    fun updateKey(transform: (UnifiedKey) -> UnifiedKey) {
+        val current = layout ?: return
+        val activeLayer = current.defaultLayer() ?: return
+        val changedRows = activeLayer.rows.map { row ->
+            row.map { item -> if (item.id == selectedKeyId) transform(item) else item }
+        }
+        val changed = current.copy(layers = current.layers.map { item ->
+            if (item.id == activeLayer.id) item.copy(rows = changedRows) else item
+        })
+        if (UnifiedKeyboardStore.save(context, changed)) {
+            layouts = UnifiedKeyboardStore.all(context)
+        } else {
+            notice = if (current.builtIn) "This is a built-in layout. Create an editable copy in Universal Layout Editor first."
+                else "Could not save the gesture assignment."
+        }
+    }
+    fun selectLayout(id: String) {
+        val chosen = UnifiedKeyboardStore.get(context, id) ?: return
+        if (chosen.builtIn) {
+            notice = "Create an editable copy of this built-in layout before changing its gestures."
+            return
+        }
+        if (UnifiedKeyboardStore.setActive(context, id)) {
+            layoutId = id
+            layouts = UnifiedKeyboardStore.all(context)
+        } else notice = "Could not activate this layout."
+    }
+
+    Surface(Modifier.fillMaxSize(), color = UnifiedGestureNight) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, null, tint = Color.White)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("KEY GESTURE STUDIO", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Configure gestures on the active universal keyboard", color = UnifiedGestureCyan, fontSize = 11.sp)
+                }
+            }
+            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ACTIVE KEYBOARD LAYOUT", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedButton(onClick = { layoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(layout?.name ?: "Choose layout", color = Color.White)
+                    }
+                    DropdownMenu(expanded = layoutMenu, onDismissRequest = { layoutMenu = false }) {
+                        layouts.forEach { item ->
+                            DropdownMenuItem(text = { Text(item.name) }, onClick = {
+                                layoutMenu = false
+                                selectLayout(item.id)
+                            })
+                        }
+                    }
+                }
+                Text("SELECT KEY", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedButton(onClick = { keyMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = keys.isNotEmpty()) {
+                        Text(key?.label ?: "Choose a key", color = Color.White)
+                    }
+                    DropdownMenu(expanded = keyMenu, onDismissRequest = { keyMenu = false }) {
+                        keys.forEach { item ->
+                            DropdownMenuItem(text = { Text(item.label) }, onClick = {
+                                selectedKeyId = item.id
+                                keyMenu = false
+                            })
+                        }
+                    }
+                }
+                Text("These are the same saved keys the keyboard renderer reads.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+                Text("PANEL ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    panelActionTokens.forEach { (token, title) ->
+                        AssistChip(onClick = { updateKey { it.copy(output = LegacyKeyOutputCodec.decode(token)) } }, label = { Text(title) })
+                    }
+                }
+                OutlinedTextField(
+                    value = key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty(),
+                    onValueChange = { next -> updateKey { it.copy(output = LegacyKeyOutputCodec.decode(next.take(32))) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = key != null && layout?.builtIn == false,
+                    singleLine = true,
+                    label = { Text("Tap output (normal key action)") },
+                    placeholder = { Text("Text or command, e.g. @space") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = UnifiedGesturePurple, unfocusedBorderColor = Color(0xFF414761),
+                        focusedLabelColor = UnifiedGestureCyan, unfocusedLabelColor = Color.Gray
+                    )
+                )
+            }
+            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("GESTURES FOR THIS KEY", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("A tap keeps the key's normal output.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+                    }
+                    Switch(checked = key?.directionalEnabled ?: false, enabled = key != null && layout?.builtIn == false,
+                        onCheckedChange = { enabled -> updateKey { it.copy(directionalEnabled = enabled) } })
+                }
+                val cells = listOf(listOf("up_left", "up", "up_right"), listOf("left", "tap", "right"), listOf("down_left", "down", "down_right"))
+                cells.forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { direction ->
+                            val output = if (direction == "tap") key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty()
+                                else key?.directionalOutputs?.get(UnifiedSwipeDirection.fromWireName(direction))?.let(LegacyKeyOutputCodec::encode).orEmpty()
+                            Column(Modifier.weight(1f).height(58.dp)
+                                .background(if (direction == "tap") UnifiedGesturePurple else Color(0xFF252B43), RoundedCornerShape(9.dp))
+                                .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center) {
+                                Text(when(direction) {
+                                    "up_left" -> "↖"; "up" -> "↑"; "up_right" -> "↗"
+                                    "left" -> "←"; "tap" -> "TAP"; "right" -> "→"
+                                    "down_left" -> "↙"; "down" -> "↓"; else -> "↘"
+                                }, color = Color(0xFFBFC8E5), fontSize = 11.sp)
+                                Text(output.ifBlank { "—" }, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Text("ASSIGN SWIPE ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                directions.forEach { (wireName, title) ->
+                    val direction = UnifiedSwipeDirection.fromWireName(wireName)!!
+                    val value = key?.directionalOutputs?.get(direction)?.let(LegacyKeyOutputCodec::encode).orEmpty()
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { next ->
+                            updateKey { item ->
+                                val outputs = item.directionalOutputs.toMutableMap()
+                                if (next.isBlank()) outputs.remove(direction)
+                                else outputs[direction] = LegacyKeyOutputCodec.decode(next.take(32))
+                                item.copy(directionalOutputs = outputs)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = key != null && layout?.builtIn == false,
+                        singleLine = true,
+                        label = { Text(title) },
+                        placeholder = { Text("Text or command, e.g. @space") },
+                        supportingText = { Text("Commands: @space, @backspace, @enter, @shift, @symbols, @switch_layout") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedBorderColor = UnifiedGesturePurple, unfocusedBorderColor = Color(0xFF414761),
+                            focusedLabelColor = UnifiedGestureCyan, unfocusedLabelColor = Color.Gray
+                        )
+                    )
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        panelActionTokens.forEach { (token, actionTitle) ->
+                            AssistChip(onClick = {
+                                updateKey { item -> item.copy(directionalOutputs = item.directionalOutputs.toMutableMap().apply {
+                                    put(direction, LegacyKeyOutputCodec.decode(token))
+                                }) }
+                            }, label = { Text(actionTitle) })
+                        }
+                    }
+                }
+                Text("Changes save directly to the active universal layout used by the keyboard.", color = UnifiedGestureCyan, fontSize = 11.sp)
+                Divider(color = Color(0xFF343B56))
+                Text("LONG-PRESS ACTION", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = key?.longPressOutput?.let(LegacyKeyOutputCodec::encode).orEmpty(),
+                    onValueChange = { next ->
+                        updateKey { it.copy(longPressOutput = next.trim().takeIf(String::isNotBlank)?.take(32)?.let(LegacyKeyOutputCodec::decode)) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = key != null && layout?.builtIn == false,
+                    singleLine = true,
+                    label = { Text("Action when this key is held (500 ms)") },
+                    placeholder = { Text("Leave empty to disable, e.g. @escape") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = UnifiedGesturePurple, unfocusedBorderColor = Color(0xFF414761),
+                        focusedLabelColor = UnifiedGestureCyan, unfocusedLabelColor = Color.Gray
+                    )
+                )
+                GestureSettingSwitch(
+                    "Repeat this key while held",
+                    key?.repeatPolicy != KeyRepeatPolicy.NEVER
+                ) { enabled ->
+                    updateKey { it.copy(repeatPolicy = if (enabled) KeyRepeatPolicy.DELAYED_REPEAT else KeyRepeatPolicy.NEVER) }
+                }
+                Text("Repeat timing follows the existing Keyboard Settings. A long-press action takes priority over normal key repeat.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+            }
+            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("GLOBAL GESTURE SETTINGS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                GestureSettingSwitch("Enable eight-direction gestures", config.enabled) { updateConfig(config.copy(enabled = it)) }
+                GestureSettingSwitch("Show direction hints on keys", config.showDirectionalHints) { updateConfig(config.copy(showDirectionalHints = it)) }
+                GestureSettingSwitch("Haptic feedback", config.hapticFeedback) { updateConfig(config.copy(hapticFeedback = it)) }
+                GestureSettingSwitch("Directional repeat", config.directionalRepeatEnabled) { updateConfig(config.copy(directionalRepeatEnabled = it)) }
+                Text("Swipe distance: ${config.minimumDistanceDp.toInt()} dp", color = Color.White)
+                Slider(value = config.minimumDistanceDp, onValueChange = { updateConfig(config.copy(minimumDistanceDp = it)) }, valueRange = 8f..70f)
+                Text("Gesture timeout: ${config.maximumGestureDurationMs} ms", color = Color.White)
+                Slider(value = config.maximumGestureDurationMs.toFloat(), onValueChange = { updateConfig(config.copy(maximumGestureDurationMs = it.toLong())) }, valueRange = 150f..1200f)
+                Text("Diagonal sensitivity: ${(config.diagonalRatio * 100).toInt()}%", color = Color.White)
+                Slider(value = config.diagonalRatio, onValueChange = { updateConfig(config.copy(diagonalRatio = it)) }, valueRange = 0.25f..0.9f)
+            }
+        }
+    }
+    notice?.let { message ->
+        AlertDialog(onDismissRequest = { notice = null }, title = { Text("KeyCraft") }, text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
+    }
+}
+
+@Composable
+private fun GestureSettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

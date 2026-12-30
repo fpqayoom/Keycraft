@@ -362,6 +362,7 @@ class KeyCraftImeService : InputMethodService() {
         undoOriginal = null
         undoCorrected = null
         keyboardView?.refreshKeyboard()
+        keyboardView?.showMainPanel()
         applyFloatingWindow()
         updateSuggestions()
     }

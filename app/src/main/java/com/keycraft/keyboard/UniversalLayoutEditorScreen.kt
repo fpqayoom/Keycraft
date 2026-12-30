@@ -360,7 +360,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
 }
 
 
-private object UniversalBuiltInLayouts {
+internal object UniversalBuiltInLayouts {
     fun create(name: String): UnifiedKeyboardLayout {
         val id = "builtin-${name.lowercase()}"
         val rows = when (name) {

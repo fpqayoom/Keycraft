@@ -23,12 +23,15 @@ internal fun UniversalKeyAssignmentDialog(
         UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN, UnifiedSwipeDirection.DOWN_RIGHT
     )
     val names = listOf("↖", "↑", "↗", "←", "MAIN", "→", "↙", "↓", "↘")
-    val suggestions = listOf(
+    val baseSuggestions = listOf(
         "a","b","c","1","2","3","@space","@enter","@backspace","@delete",
         "@tab","@escape","@shift","ctrl","alt","meta","pc:F1","pc:F2","pc:F3",
         "pc:F4","pc:F5","pc:F6","pc:F7","pc:F8","pc:F9","pc:F10","pc:F11","pc:F12",
         "@copy","@cut","@paste","@select_all","@undo","@redo","@clipboard","@switch_language"
     )
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val panelSuggestions = remember(context) { CustomKeyboardPanelStore.all(context).map { "@${it.code}" } }
+    val suggestions = baseSuggestions + listOf("@main", "@numpad", "@emoji") + panelSuggestions
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
     var search by remember { mutableStateOf("") }
     var activePosition by remember { mutableStateOf<UnifiedSwipeDirection?>(null) }

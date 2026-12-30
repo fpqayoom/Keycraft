@@ -25,6 +25,16 @@ private val GesturePurple = Color(0xFF8B5CF6)
 @Composable
 fun KeyGestureStudioScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    if (UnifiedKeyboardStore.active(context) != null) {
+        UnifiedKeyGestureStudioScreen(onBack)
+    } else {
+        LegacyKeyGestureStudioScreen(onBack)
+    }
+}
+
+@Composable
+private fun LegacyKeyGestureStudioScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     var layouts by remember { mutableStateOf(LayoutStore.getLayouts(context)) }
     var layoutId by remember { mutableStateOf(LayoutStore.getActive(context).id) }
     val layout = layouts.firstOrNull { it.id == layoutId } ?: LayoutStore.getActive(context)

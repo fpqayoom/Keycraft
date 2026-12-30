@@ -45,6 +45,8 @@ private data class Key(
     val heightScale: Float = 1f,
     val directionalOutputs: Map<String, String> = emptyMap(),
     val directionalEnabled: Boolean = true,
+    val longPressOutput: String? = null,
+    val repeatEnabled: Boolean = true,
     val mainLabelSizeSp: Float = 22f,
     val cornerLabelSizeSp: Float = 10f,
     val keyColor: Int? = null,
@@ -86,15 +88,21 @@ class KeyCraftKeyboardView(
     private var symbols = false
     private var hitBoxes: List<Pair<RectF, Key>> = emptyList()
     private var activePreset = "QWERTY"
+    private var activePanelId: String? = null
     private var downX = 0f
     private var downY = 0f
     private var downAt = 0L
     private var pressedKey: Key? = null
+    private var longPressTriggered = false
+    private var longPressRunnable: Runnable? = null
     private var swipeConfig = SwipeTypingSettings.load(context)
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
     private var repeatCount = 0
     private var gestureRecognized = false
+    private var directionalSegmentX = 0f
+    private var directionalSegmentY = 0f
+    private var directionalActionDispatched = false
     private var activeDirectionalOutput: String? = null
     private var activeDirection: SwipeDirection? = null
     private var toneGenerator: ToneGenerator? = null
@@ -180,6 +188,17 @@ class KeyCraftKeyboardView(
      * layouts remain compatible and no migration is required.
      */
     private fun performDirectionalAction(action: String) {
+        val panelTarget = CustomKeyboardPanelStore.resolveAction(context, action)
+        if (panelTarget != null) {
+            activePanelId = panelTarget.takeUnless { it == CustomKeyboardPanelStore.MAIN_ACTION }
+            cancelRepeat()
+            cancelKeyLongPress()
+            shifted = false
+            symbols = false
+            requestLayout()
+            invalidate()
+            return
+        }
         when (action) {
             "@space" -> sendCharacter(" ")
             "@backspace" -> { playKeyFeedback(); dispatch(KeyboardAction.Backspace) }
@@ -225,7 +244,7 @@ class KeyCraftKeyboardView(
         action !in setOf("@enter", "@shift", "@symbols", "@switch_layout", "@tab", "@select_all", "@copy", "@paste", "@undo", "@redo", "@clipboard", "@switch_language")
         
     private fun sendKey(key: Key) {
-        if (key.value.startsWith("@")) {
+        if (CustomKeyboardPanelStore.resolveAction(context, key.value) != null || key.value.startsWith("@")) {
             performDirectionalAction(key.value)
             return
         }
@@ -365,7 +384,26 @@ class KeyCraftKeyboardView(
     }
 
     private fun canRepeat(key: Key): Boolean =
-        key.kind == "normal" || key.value == "space" || key.value == "backspace"
+        key.repeatEnabled && (key.kind == "normal" || key.value == "space" || key.value == "backspace")
+
+    private fun cancelKeyLongPress() {
+        longPressRunnable?.let(repeatHandler::removeCallbacks)
+        longPressRunnable = null
+    }
+
+    private fun startLongPress(key: Key) {
+        val output = key.longPressOutput?.takeIf { it.isNotBlank() } ?: return
+        cancelKeyLongPress()
+        val task = Runnable {
+            if (pressedKey !== key || gestureRecognized || glideRecognized) return@Runnable
+            longPressTriggered = true
+            cancelRepeat()
+            performDirectionalAction(output)
+            invalidate()
+        }
+        longPressRunnable = task
+        repeatHandler.postDelayed(task, 500L)
+    }
 
     private fun directionalRepeatInterval(output: String): Long = when (output) {
         "@space" -> swipeConfig.spaceRepeatIntervalMs
@@ -374,7 +412,7 @@ class KeyCraftKeyboardView(
     }
 
     private fun startDirectionalRepeat(output: String) {
-        if (!swipeConfig.keyRepeatEnabled || !swipeConfig.directionalRepeatEnabled) return
+        if (!swipeConfig.directionalRepeatEnabled) return
         if (!swipeConfig.keyPopupEnabled && !swipeConfig.repeatWhenPopupHidden) return
         cancelRepeat()
         repeatCount = 0
@@ -426,7 +464,28 @@ class KeyCraftKeyboardView(
     private fun letterRows(): List<List<Key>> {
         // A selected universal layout takes priority over legacy mobile/PC presets.
         // The old layouts remain available as a fallback until Stage F migration.
-        val universal = UnifiedKeyboardStore.active(context)
+        val panelId = activePanelId
+        if (panelId == CustomKeyboardPanelStore.NUMBER_PAD_ID) {
+            activePreset = "UNIVERSAL"
+            fun k(label: String, value: String = label, weight: Float = 1f) = Key(label, value, weight, if (value.startsWith("@")) "special" else "normal")
+            return listOf(
+                listOf(k("7"), k("8"), k("9")),
+                listOf(k("4"), k("5"), k("6")),
+                listOf(k("1"), k("2"), k("3")),
+                listOf(k("⌨", "@main", 1.2f), k("0", "0", 1.8f), k("⌫", "@backspace", 1.2f))
+            )
+        }
+        if (panelId == CustomKeyboardPanelStore.EMOJI_PANEL_ID) {
+            activePreset = "UNIVERSAL"
+            fun e(value: String) = Key(value, value, 1f, "normal")
+            return listOf(
+                listOf(e("😀"), e("😂"), e("🥰"), e("😍"), e("😎"), e("😭")),
+                listOf(e("👍"), e("🙏"), e("❤️"), e("🔥"), e("🎉"), e("✨")),
+                listOf(e("🤔"), e("👏"), e("💯"), e("😴"), e("🥳"), e("💀")),
+                listOf(Key("⌨", "@main", 1.2f, "special"))
+            )
+        }
+        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else CustomKeyboardPanelStore.mainLayout(context)
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
@@ -444,6 +503,8 @@ class KeyCraftKeyboardView(
                         directionalOutputs = item.directionalOutputs.mapKeys { it.key.wireName }
                             .mapValues { LegacyKeyOutputCodec.encode(it.value) },
                         directionalEnabled = item.directionalEnabled,
+                        longPressOutput = item.longPressOutput?.let(LegacyKeyOutputCodec::encode),
+                        repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER,
                         mainLabelSizeSp = universal.mainLabelSizeSp,
                         cornerLabelSizeSp = universal.cornerLabelSizeSp,
                         keyColor = universal.keyColor,
@@ -568,6 +629,14 @@ class KeyCraftKeyboardView(
         return rows
     }
 
+    fun showMainPanel() {
+        activePanelId = CustomKeyboardPanelStore.defaultPanelId(context)
+        symbols = false
+        shifted = false
+        requestLayout()
+        invalidate()
+    }
+
     fun refreshKeyboard() {
         activePreset = LayoutStore.getActive(context).preset
         refreshFeedbackConfig()
@@ -626,9 +695,14 @@ class KeyCraftKeyboardView(
                 canvas.drawColor(theme.backgroundColor)
             }
         } else if (theme.gradientEnabled) {
+            val stops = (theme.gradientColors.takeIf { it.size >= 2 }
+                ?: listOf(theme.backgroundColor, theme.gradientEndColor)).take(8)
+            val radians = Math.toRadians(theme.gradientAngle.toDouble())
+            val dx = (kotlin.math.sin(radians) * width * 0.5).toFloat()
+            val dy = (kotlin.math.cos(radians) * height * 0.5).toFloat()
             bg.shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                theme.backgroundColor, theme.gradientEndColor, Shader.TileMode.CLAMP
+                width / 2f - dx, height / 2f - dy, width / 2f + dx, height / 2f + dy,
+                stops.toIntArray(), null, Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
             bg.shader = null
@@ -677,11 +751,11 @@ class KeyCraftKeyboardView(
                     barBottom
                 )
                 val suggestionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = theme.keyColor
+                    color = theme.suggestionBackgroundColor.takeIf { it != 0 } ?: theme.keyColor
                 }
                 canvas.drawRoundRect(rect, 9f * density, 9f * density, suggestionPaint)
                 val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = theme.textColor
+                    color = theme.suggestionTextColor.takeIf { it != 0 } ?: theme.textColor
                     textAlign = Paint.Align.CENTER
                     textSize = 15f * density
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -714,7 +788,7 @@ class KeyCraftKeyboardView(
         // Other layouts keep their normal bottom action row.
         val pcConfig = if (isPcFull) PcKeyboardStore.load(context) else PcKeyboardConfig()
         val rowHeight = (height - top - 10f * density) /
-            (activeRows.size + if (isPcFull) 0.2f else 1.25f) *
+            (activeRows.size + if (isPcFull || activePreset == "UNIVERSAL") 0.2f else 1.25f) *
             (if (isPcFull) pcConfig.keySizePercent / 100f else 1f)
         val splitConfig = SplitKeyboardStore.load(context)
         activeRows.forEachIndexed { rowIndex, keys ->
@@ -765,8 +839,32 @@ class KeyCraftKeyboardView(
                     val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
                     canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
                 }
-                val normalFill = if (key.keyColor != null) Paint(keyPaint).apply { color = key.keyColor } else keyPaint
-                canvas.drawRoundRect(drawRect,keyRadius,keyRadius,if(accent) accentPaint else normalFill)
+                val isFunctionKey = key.value.startsWith("pc:") || key.value.startsWith("pcmode:") ||
+                    key.value in listOf("ctrl", "alt", "meta", "tab", "escape", "delete")
+                val configuredKeyColor = when {
+                    accent && theme.specialKeyColor != 0 -> theme.specialKeyColor
+                    isFunctionKey && theme.functionKeyColor != 0 -> theme.functionKeyColor
+                    else -> key.keyColor ?: theme.keyColor
+                }
+                val normalFill = Paint(keyPaint).apply { color = configuredKeyColor }
+                if (theme.keyShadowEnabled) {
+                    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.keyShadowColor }
+                    val shadowRect = RectF(drawRect).apply { offset(0f, 2f * density) }
+                    canvas.drawRoundRect(shadowRect, keyRadius, keyRadius, shadow)
+                }
+                if (theme.keyGradientEnabled && theme.keyGradientEndColor != 0) {
+                    normalFill.shader = LinearGradient(
+                        drawRect.left, drawRect.top, drawRect.left, drawRect.bottom,
+                        configuredKeyColor, theme.keyGradientEndColor, Shader.TileMode.CLAMP
+                    )
+                }
+                if (animating && theme.pressedKeyColor != 0 && progress > 0f) {
+                    val pressedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.pressedKeyColor }
+                    canvas.drawRoundRect(drawRect, keyRadius, keyRadius, pressedFill)
+                } else {
+                    canvas.drawRoundRect(drawRect, keyRadius, keyRadius, if (accent && theme.specialKeyColor == 0) accentPaint else normalFill)
+                }
+                normalFill.shader = null
                 if (theme.borderWidthDp > 0f) {
                     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
@@ -839,7 +937,7 @@ class KeyCraftKeyboardView(
         }
 
         val bottomY = top + activeRows.size * (rowHeight + gap)
-        val bottomKeys = if (isPcFull) emptyList() else if (splitConfig.enabled) listOf(
+        val bottomKeys = if (isPcFull || activePreset == "UNIVERSAL") emptyList() else if (splitConfig.enabled) listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),
             Key("space", "space", 2.3f),
@@ -1029,6 +1127,10 @@ class KeyCraftKeyboardView(
             performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         }
 
+        if (swipeConfig.continuousDirectionalEnabled && output != null) {
+            performDirectionalAction(output)
+            directionalActionDispatched = true
+        }
         if (output != null && swipeConfig.directionalRepeatEnabled && canRepeatDirectionalAction(output)) {
             startDirectionalRepeat(output)
         }
@@ -1072,12 +1174,20 @@ class KeyCraftKeyboardView(
                 pressedKey = if (pressedSuggestion == null && !clipboardButtonPressed)
                     hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second else null
                 repeatCount = 0
+                directionalSegmentX = event.x
+                directionalSegmentY = event.y
+                directionalActionDispatched = false
+                longPressTriggered = false
+                cancelKeyLongPress()
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false
                 if (swipeConfig.glideTypingEnabled && !symbols) {
                     pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
-                        ?.let { glidePath.add(it.value.lowercase()) }
+                        ?.let {
+                            glidePath.add(it.value.lowercase())
+                            glidePoints.add(PointF(event.x, event.y))
+                        }
                 }
                 gestureRecognized = false
                 activeDirection = null
@@ -1086,7 +1196,10 @@ class KeyCraftKeyboardView(
                 refreshFeedbackConfig()
                 showPressPopup(pressedKey)
                 animateKeyPress(pressedKey, true)
-                pressedKey?.let(::startRepeat)
+                pressedKey?.let { key ->
+                    if (key.longPressOutput.isNullOrBlank()) startRepeat(key)
+                    startLongPress(key)
+                }
                 invalidate()
                 return true
             }
@@ -1094,6 +1207,10 @@ class KeyCraftKeyboardView(
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
                 if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                    for (i in 0 until event.historySize) {
+                        glidePoints.add(PointF(event.getHistoricalX(i), event.getHistoricalY(i)))
+                    }
+                    glidePoints.add(PointF(event.x, event.y))
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -1109,36 +1226,70 @@ class KeyCraftKeyboardView(
                             if (glideRecognized) {
                                 glidePoints.add(PointF(downX, downY))
                                 cancelRepeat()
+                                cancelKeyLongPress()
                                 gestureRecognized = false
                                 activeDirectionalOutput = null
                                 showPressPopup(null)
                             }
                         }
                     }
-                    if (glideRecognized) {
-                        glidePoints.add(PointF(event.x, event.y))
-                        invalidate()
-                    }
+                    if (glideRecognized) invalidate()
                 }
                 if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
                     val elapsed = android.os.SystemClock.uptimeMillis() - downAt
 
-                    // A swipe must begin within the configured recognition window.
-                    // Once recognized, the finger may remain down for continuous repeat.
-                    if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
-                        distance >= threshold
-                    ) {
-                        gestureRecognized = true
-                        cancelRepeat()
-                    }
+                    if (swipeConfig.continuousDirectionalEnabled) {
+                        val totalDx = event.x - downX
+                        val totalDy = event.y - downY
+                        val totalDistance = kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()).toFloat()
 
-                    if (gestureRecognized) {
-                        val (direction, output) = resolveDirectionalOutput(key, dx, dy)
-                        activateDirectionalOutput(key, direction, output)
+                        // The first direction is recognized relative to touch-down.
+                        if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
+                            totalDistance >= threshold
+                        ) {
+                            cancelKeyLongPress()
+                            gestureRecognized = true
+                            cancelRepeat()
+                            directionalSegmentX = downX
+                            directionalSegmentY = downY
+                        }
+
+                        // After each direction fires, begin a fresh segment at the
+                        // current point. This lets the user turn Up -> Right -> Down
+                        // -> Left without lifting their finger.
+                        if (gestureRecognized) {
+                            val segmentDx = event.x - directionalSegmentX
+                            val segmentDy = event.y - directionalSegmentY
+                            val segmentDistance = kotlin.math.hypot(
+                                segmentDx.toDouble(), segmentDy.toDouble()
+                            ).toFloat()
+                            if (segmentDistance >= threshold) {
+                                val (direction, output) = resolveDirectionalOutput(key, segmentDx, segmentDy)
+                                if (direction != activeDirection || output != activeDirectionalOutput) {
+                                    activateDirectionalOutput(key, direction, output)
+                                    directionalSegmentX = event.x
+                                    directionalSegmentY = event.y
+                                }
+                            }
+                        }
+                    } else {
+                        // Original single-direction swipe behavior remains available
+                        // when continuous directional movement is switched off.
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                        if (!gestureRecognized && elapsed <= swipeConfig.maximumGestureDurationMs &&
+                            distance >= threshold
+                        ) {
+                            cancelKeyLongPress()
+                            gestureRecognized = true
+                            cancelRepeat()
+                        }
+                        if (gestureRecognized) {
+                            val (direction, output) = resolveDirectionalOutput(key, dx, dy)
+                            activateDirectionalOutput(key, direction, output)
+                        }
                     }
                 }
                 return true
@@ -1168,6 +1319,25 @@ class KeyCraftKeyboardView(
                 }
                 if (glideRecognized && glidePath.size >= 2) {
                     val path = glidePath.joinToString("")
+                    if (glidePoints.isEmpty() ||
+                        kotlin.math.hypot(
+                            glidePoints.last().x - event.x,
+                            glidePoints.last().y - event.y
+                        ) > 1f
+                    ) glidePoints.add(PointF(event.x, event.y))
+
+                    val letterBoxes = hitBoxes.filter { (_, candidate) ->
+                        candidate.kind == "normal" && candidate.value.length == 1 &&
+                            candidate.value[0].isLetter()
+                    }
+                    val centers = letterBoxes.groupBy { it.second.value.lowercase()[0] }
+                        .mapValues { (_, boxes) ->
+                            boxes.first().let { (rect, _) -> rect.centerX() to rect.centerY() }
+                        }
+                    val keyWidth = letterBoxes.map { it.first.width() }.average().toFloat()
+                    val x = FloatArray(glidePoints.size) { glidePoints[it].x }
+                    val y = FloatArray(glidePoints.size) { glidePoints[it].y }
+
                     cancelRepeat()
                     pressedKey = null
                     glidePath.clear()
@@ -1177,8 +1347,11 @@ class KeyCraftKeyboardView(
                     activeDirectionalOutput = null
                     showPressPopup(null)
                     playKeyFeedback()
+                    val spatial = if (centers.size >= 8 && keyWidth > 0f) {
+                        SmartTypingEngine.decodeGlidePath(context, x, y, centers, keyWidth)
+                    } else emptyList()
                     dispatch(KeyboardAction.GlideCandidates(
-                        SmartTypingEngine.decodeGlidePath(context, path)
+                        spatial.ifEmpty { SmartTypingEngine.decodeGlidePath(context, path) }
                     ))
                     invalidate()
                     performClick()
@@ -1190,10 +1363,12 @@ class KeyCraftKeyboardView(
                 glidePoints.clear()
                 glideRecognized = false
                 animateKeyPress(key, false)
+                cancelKeyLongPress()
                 val now = android.os.SystemClock.uptimeMillis()
                 val elapsed = now - downAt
                 val repeated = repeatCount > 0
                 val wasGesture = gestureRecognized
+                val wasLongPress = longPressTriggered
 
                 // Handle a very quick flick even if Android did not deliver a MOVE
                 // event at the exact recognition threshold.
@@ -1225,12 +1400,25 @@ class KeyCraftKeyboardView(
                 invalidate()
 
                 if (key != null) {
+                    if (wasLongPress) {
+                        performClick()
+                        return true
+                    }
                     if (finalGesture) {
                         val output = finalOutput
                         if (output != null) {
-                            // Flick = one character. Swipe-and-hold = repeats until release.
-                            if (!repeated) performDirectionalAction(output)
-                        } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated) {
+                            if (swipeConfig.continuousDirectionalEnabled) {
+                                if (!directionalActionDispatched) {
+                                    performDirectionalAction(output)
+                                    directionalActionDispatched = true
+                                }
+                            } else if (!repeated) {
+                                // Legacy mode: dispatch the selected direction on release.
+                                performDirectionalAction(output)
+                            }
+                        } else if (swipeConfig.fallbackToTapWhenUnassigned && !repeated &&
+                            !directionalActionDispatched
+                        ) {
                             sendKey(key)
                         }
                         performClick()
@@ -1270,6 +1458,8 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_CANCEL -> {
                 cancelRepeat()
+                cancelKeyLongPress()
+                longPressTriggered = false
                 pressedKey = null
                 pressedSuggestion = null
                 clipboardButtonPressed = false
@@ -1277,6 +1467,7 @@ class KeyCraftKeyboardView(
                 glidePoints.clear()
                 glideRecognized = false
                 repeatCount = 0
+                directionalActionDispatched = false
                 gestureRecognized = false
                 activeDirection = null
                 activeDirectionalOutput = null

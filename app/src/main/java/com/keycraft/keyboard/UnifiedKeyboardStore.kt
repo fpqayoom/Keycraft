@@ -15,7 +15,7 @@ object UnifiedKeyboardStore {
     private const val PREFS = "keycraft_unified_layouts"
     private const val DATA = "layouts"
     private const val ACTIVE = "active_layout_id"
-    private const val MAX_LAYOUTS = 100
+    private const val MAX_LAYOUTS = Int.MAX_VALUE
     private const val MAX_JSON_CHARS = 1_500_000
 
     private fun prefs(context: Context) =
@@ -32,6 +32,10 @@ object UnifiedKeyboardStore {
     fun active(context: Context): UnifiedKeyboardLayout? {
         val id = prefs(context).getString(ACTIVE, null) ?: return null
         return get(context, id)
+    }
+
+    fun clearActive(context: Context) {
+        prefs(context).edit().remove(ACTIVE).apply()
     }
 
     fun setActive(context: Context, id: String): Boolean {
@@ -121,6 +125,52 @@ object UnifiedKeyboardStore {
                 builtIn = false
             )
             imported.takeIf { save(context, it) }
+        }.getOrNull()
+    }
+
+    fun exportLayoutsJson(layouts: List<UnifiedKeyboardLayout>): String {
+        val array = JSONArray()
+        layouts.forEach { array.put(encodeLayout(it)) }
+        return JSONObject().put("app", "KeyCraft")
+            .put("format", "UNIFIED_KEYBOARD_LAYOUTS").put("version", 1)
+            .put("layouts", array).toString(2)
+    }
+
+    fun importLayoutsJson(context: Context, raw: String): List<UnifiedKeyboardLayout>? {
+        if (raw.length !in 2..MAX_JSON_CHARS) return null
+        return runCatching {
+            val root = JSONObject(raw)
+            require(root.optString("app") == "KeyCraft" && root.optInt("version") == 1)
+            val incoming = when (root.optString("format")) {
+                "UNIFIED_KEYBOARD_LAYOUT" ->
+                    listOfNotNull(decodeLayout(root.optJSONObject("layout") ?: return null))
+                "UNIFIED_KEYBOARD_LAYOUTS" -> {
+                    val array = root.optJSONArray("layouts") ?: return null
+                    require(array.length() in 1..256)
+                    buildList {
+                        for (index in 0 until array.length()) {
+                            val item = array.optJSONObject(index) ?: return null
+                            add(decodeLayout(item) ?: return null)
+                        }
+                    }
+                }
+                else -> return null
+            }
+            val imported = incoming.mapIndexed { index, layout ->
+                val suffix = if (incoming.size == 1) " (Imported)" else " (Imported " + (index + 1) + ")"
+                layout.copy(
+                    id = UUID.randomUUID().toString(),
+                    name = (layout.name.take(80 - suffix.length) + suffix).take(80),
+                    formFactor = KeyboardFormFactor.UNIVERSAL,
+                    builtIn = false
+                )
+            }
+            val combined = all(context) + imported
+            require(combined.size <= MAX_LAYOUTS)
+            val encoded = encodeList(combined)
+            require(encoded.length <= MAX_JSON_CHARS)
+            if (!prefs(context).edit().putString(DATA, encoded).commit()) return null
+            imported
         }.getOrNull()
     }
 
