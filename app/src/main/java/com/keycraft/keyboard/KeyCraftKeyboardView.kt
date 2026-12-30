@@ -49,6 +49,7 @@ private data class Key(
     val repeatEnabled: Boolean = true,
     val mainLabelSizeSp: Float = 22f,
     val cornerLabelSizeSp: Float = 10f,
+    val directionalLabelGapDp: Float = 0f,
     val keyColor: Int? = null,
     val mainLabelColor: Int? = null,
     val cornerLabelColor: Int? = null
@@ -508,6 +509,7 @@ class KeyCraftKeyboardView(
                         repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER,
                         mainLabelSizeSp = universal.mainLabelSizeSp,
                         cornerLabelSizeSp = universal.cornerLabelSizeSp,
+                        directionalLabelGapDp = universal.directionalLabelGapDp,
                         keyColor = universal.keyColor,
                         mainLabelColor = universal.mainLabelColor,
                         cornerLabelColor = universal.cornerLabelColor
@@ -901,8 +903,9 @@ class KeyCraftKeyboardView(
                     }
                     val centerBaseline = rect.centerY() - (centerPaint.ascent() + centerPaint.descent()) / 2f
                     canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
-                    val xInset = rect.width() / 6f
-                    val yInset = rect.height() / 6f
+                    val labelGap = key.directionalLabelGapDp * density
+                    val xInset = (rect.width() / 6f - labelGap).coerceAtLeast(4f * density)
+                    val yInset = (rect.height() / 6f - labelGap).coerceAtLeast(4f * density)
                     val topBase = rect.top + yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
                     val sideBase = rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
                     val bottomBase = rect.bottom - yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f

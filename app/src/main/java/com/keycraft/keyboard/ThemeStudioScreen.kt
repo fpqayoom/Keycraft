@@ -55,6 +55,7 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var theme by remember { mutableStateOf(KeyboardThemeStore.load(context)) }
     var themeName by remember { mutableStateOf(theme.name) }
+    var hexInput by remember { mutableStateOf("#713DE3") }
     var saved by remember { mutableStateOf(KeyboardThemeStore.savedThemes(context)) }
     var favoriteNames by remember { mutableStateOf(KeyboardThemeStore.favoritePresetNames(context)) }
     var selectedCollection by remember { mutableStateOf("All themes") }
@@ -478,6 +479,9 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                             ThemeColorPicker("Pressed key color", theme.pressedKeyColor.takeIf { it != 0 } ?: theme.accentColor) {
                                 update(theme.copy(pressedKeyColor = it))
                             }
+                            ThemeColorPicker("Key shadow color", theme.keyShadowColor) {
+                                update(theme.copy(keyShadowColor = it, keyShadowEnabled = true))
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Key gradient", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -530,6 +534,9 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                                 }
                                 ThemeSlider("Corner label size", "${appearance.cornerLabelSizeSp.toInt()} sp", appearance.cornerLabelSizeSp, 6f, 38f) {
                                     updateLayoutAppearance(appearance.copy(cornerLabelSizeSp = it))
+                                }
+                                ThemeSlider("Directional label gap", "${appearance.directionalLabelGapDp.toInt()} dp", appearance.directionalLabelGapDp, 0f, 12f) {
+                                    updateLayoutAppearance(appearance.copy(directionalLabelGapDp = it))
                                 }
                                 ThemeColorPicker("Universal key color", appearance.keyColor) {
                                     updateLayoutAppearance(appearance.copy(keyColor = it))
