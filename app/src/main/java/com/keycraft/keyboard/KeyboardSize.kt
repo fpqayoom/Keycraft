@@ -25,7 +25,7 @@ object KeyboardSizeStore {
     fun load(context: Context) = prefs(context).let {
         KeyboardSize(
             it.getFloat("height", 1f).coerceIn(0.75f, 1.4f),
-            it.getFloat("width", 1f).coerceIn(0.65f, 1f),
+            it.getFloat("width", 1f).coerceIn(0.25f, 1f),
             it.getInt("align", 0).coerceIn(-1, 1)
         )
     }
@@ -91,10 +91,10 @@ fun KeyboardSizeSection(context: Context) {
                 Text("Width", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("${(size.width * 100).toInt()}%", color = Color(0xFF22D3EE), fontWeight = FontWeight.Bold)
             }
-            Slider(size.width, { save(size.copy(width = it)) }, valueRange = 0.65f..1f,
+            Slider(size.width, { save(size.copy(width = it)) }, valueRange = 0.25f..1f,
                 colors = SliderDefaults.colors(thumbColor = Color(0xFF22D3EE), activeTrackColor = Color(0xFF8B5CF6), inactiveTrackColor = Color(0xFF343B52)))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("MIN 65%", color = Color(0xFF75819D), fontSize = 9.sp)
+                Text("MIN 25%", color = Color(0xFF75819D), fontSize = 9.sp)
                 Text("MAX 100%", color = Color(0xFF75819D), fontSize = 9.sp)
             }
         }

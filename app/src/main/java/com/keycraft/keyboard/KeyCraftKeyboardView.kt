@@ -349,6 +349,7 @@ class KeyCraftKeyboardView(
         "HOME" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
         "PAGE_UP" -> android.view.KeyEvent.KEYCODE_PAGE_UP
         "FORWARD_DEL" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
+        "BACKSLASH" -> android.view.KeyEvent.KEYCODE_BACKSLASH
         "MOVE_END" -> android.view.KeyEvent.KEYCODE_MOVE_END
         "PAGE_DOWN" -> android.view.KeyEvent.KEYCODE_PAGE_DOWN
         "DPAD_LEFT" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -384,8 +385,17 @@ class KeyCraftKeyboardView(
         repeatRunnable = null
     }
 
-    private fun canRepeat(key: Key): Boolean =
-        key.repeatEnabled && (key.kind == "normal" || key.value == "space" || key.value == "backspace")
+    private fun canRepeat(key: Key): Boolean {
+        if (!key.repeatEnabled) return false
+        val value = key.value.lowercase()
+        val repeatableActions = setOf(
+            "space", "backspace", "enter", "@space", "@backspace", "@enter", "@tab", "@delete",
+            "pc:dpad_left", "pc:dpad_right", "pc:dpad_up", "pc:dpad_down",
+            "pc:home", "pc:move_end", "pc:page_up", "pc:page_down", "pc:forward_del",
+            "pc:backslash"
+        )
+        return key.kind == "normal" || value in repeatableActions
+    }
 
     private fun cancelKeyLongPress() {
         longPressRunnable?.let(repeatHandler::removeCallbacks)
@@ -1202,8 +1212,8 @@ class KeyCraftKeyboardView(
                 showPressPopup(pressedKey)
                 animateKeyPress(pressedKey, true)
                 pressedKey?.let { key ->
-                    if (key.longPressOutput.isNullOrBlank()) startRepeat(key)
-                    startLongPress(key)
+                    if (canRepeat(key) && key.longPressOutput.isNullOrBlank()) startRepeat(key)
+                    else startLongPress(key)
                 }
                 invalidate()
                 return true

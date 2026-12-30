@@ -1,12 +1,26 @@
 package com.keycraft.keyboard
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+
+private val KeyDialogBg = Color(0xFF111729)
+private val KeyDialogPanel = Color(0xFF1B243A)
+private val KeyDialogAccent = Color(0xFF8B5CF6)
+private val KeyDialogCyan = Color(0xFF22D3EE)
+private val KeyDialogMuted = Color(0xFF9BA5C0)
 
 @Composable
 internal fun UniversalKeyAssignmentDialog(
@@ -23,13 +37,16 @@ internal fun UniversalKeyAssignmentDialog(
         UnifiedSwipeDirection.DOWN_LEFT, UnifiedSwipeDirection.DOWN, UnifiedSwipeDirection.DOWN_RIGHT
     )
     val names = listOf("↖", "↑", "↗", "←", "MAIN", "→", "↙", "↓", "↘")
+    val context = androidx.compose.ui.platform.LocalContext.current
     val baseSuggestions = listOf(
         "a","b","c","1","2","3","@space","@enter","@backspace","@delete",
-        "@tab","@escape","@shift","ctrl","alt","meta","pc:F1","pc:F2","pc:F3",
-        "pc:F4","pc:F5","pc:F6","pc:F7","pc:F8","pc:F9","pc:F10","pc:F11","pc:F12",
+        "@tab","@escape","@shift","ctrl","alt","meta","pc:BACKSLASH",
+        "pc:DPAD_LEFT","pc:DPAD_RIGHT","pc:DPAD_UP","pc:DPAD_DOWN",
+        "pc:HOME","pc:MOVE_END","pc:PAGE_UP","pc:PAGE_DOWN","pc:INSERT",
+        "pc:F1","pc:F2","pc:F3","pc:F4","pc:F5","pc:F6","pc:F7","pc:F8",
+        "pc:F9","pc:F10","pc:F11","pc:F12",
         "@copy","@cut","@paste","@select_all","@undo","@redo","@clipboard","@switch_language"
     )
-    val context = androidx.compose.ui.platform.LocalContext.current
     val panelSuggestions = remember(context) { CustomKeyboardPanelStore.all(context).map { "@${it.code}" } }
     val suggestions = baseSuggestions + listOf("@main", "@numpad", "@emoji") + panelSuggestions
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
@@ -37,52 +54,94 @@ internal fun UniversalKeyAssignmentDialog(
     var activePosition by remember { mutableStateOf<UnifiedSwipeDirection?>(null) }
     var mainOutput by remember(initialOutput, initialLabel) { mutableStateOf(initialOutput.ifBlank { initialLabel }) }
     val directional = remember(initialLabel, initialOutput, initialDirectionalOutputs) {
-        mutableStateMapOf<UnifiedSwipeDirection, KeyOutput>().apply {
-            putAll(initialDirectionalOutputs)
-        }
+        mutableStateMapOf<UnifiedSwipeDirection, KeyOutput>().apply { putAll(initialDirectionalOutputs) }
     }
-    val currentText = if (activePosition == null) mainOutput else directional[activePosition]?.let(LegacyKeyOutputCodec::encode).orEmpty()
-    val filtered = suggestions.filter { it.contains(search, true) }.take(12)
+    val currentText = if (activePosition == null) mainOutput
+        else directional[activePosition]?.let(LegacyKeyOutputCodec::encode).orEmpty()
+    val filtered = suggestions.filter { it.contains(search, true) }.take(18)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Configure key") },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                OutlinedTextField(label, { label = it.take(32) }, label = { Text("Key label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Choose the key position to configure", style = MaterialTheme.typography.labelMedium)
-                for (r in 0..2) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (c in 0..2) {
-                            val i = r * 3 + c
-                            val direction = positions[i]
-                            val selected = activePosition == direction
-                            OutlinedButton(
-                                onClick = { activePosition = direction },
-                                modifier = Modifier.weight(1f).height(52.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                                )
-                            ) { Text(names[i]) }
-                        }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            color = KeyDialogBg,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF35415F)),
+            shadowElevation = 20.dp
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp).heightIn(max = 680.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("CONFIGURE KEY", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Set the main output and all eight swipe directions", color = KeyDialogMuted, fontSize = 11.sp)
+                    }
+                    Surface(shape = RoundedCornerShape(12.dp), color = KeyDialogCyan.copy(alpha = 0.12f)) {
+                        Text("KEY", color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                     }
                 }
-                Text(if (activePosition == null) "Main key output" else "Output for ${activePosition?.wireName}")
-                OutlinedTextField(
-                    value = currentText,
-                    onValueChange = { value ->
-                        if (activePosition == null) mainOutput = value.take(64)
-                        else if (value.isBlank()) directional.remove(activePosition)
-                        else directional[activePosition!!] = LegacyKeyOutputCodec.decode(value)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Search or enter output") },
-                    singleLine = true
-                )
-                OutlinedTextField(search, { search = it.take(40) }, modifier = Modifier.fillMaxWidth(), label = { Text("Find a key or action") }, singleLine = true)
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                HorizontalDivider(color = Color(0xFF303B56))
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    OutlinedTextField(
+                        value = label, onValueChange = { label = it.take(32) },
+                        label = { Text("Key label") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        colors = keyDialogFieldColors()
+                    )
+                    Text("DIRECTION MAP", color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Choose which position you are editing", color = KeyDialogMuted, fontSize = 11.sp)
+                    positions.chunked(3).forEachIndexed { rowIndex, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            row.forEachIndexed { colIndex, direction ->
+                                val index = rowIndex * 3 + colIndex
+                                val selected = activePosition == direction
+                                Surface(
+                                    onClick = { activePosition = direction },
+                                    modifier = Modifier.weight(1f).height(54.dp),
+                                    shape = RoundedCornerShape(13.dp),
+                                    color = if (selected) KeyDialogAccent.copy(alpha = 0.34f) else KeyDialogPanel,
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        if (selected) 1.5.dp else 1.dp,
+                                        if (selected) KeyDialogCyan else Color(0xFF3A4664)
+                                    )
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(names[index], color = if (selected) Color.White else KeyDialogCyan,
+                                            fontSize = if (direction == null) 11.sp else 22.sp,
+                                            fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Surface(color = KeyDialogPanel, shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (activePosition == null) "MAIN KEY OUTPUT" else "OUTPUT · ${activePosition?.wireName?.uppercase()}",
+                                color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = currentText,
+                                onValueChange = { value ->
+                                    if (activePosition == null) mainOutput = value.take(64)
+                                    else if (value.isBlank()) directional.remove(activePosition)
+                                    else directional[activePosition!!] = LegacyKeyOutputCodec.decode(value)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Search or enter output") }, singleLine = true,
+                                colors = keyDialogFieldColors()
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = search, onValueChange = { search = it.take(40) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Find a key or action") },
+                        singleLine = true, colors = keyDialogFieldColors()
+                    )
+                    Text("QUICK ASSIGN", color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     filtered.chunked(3).forEach { group ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             group.forEach { item ->
                                 AssistChip(
                                     onClick = {
@@ -90,37 +149,47 @@ internal fun UniversalKeyAssignmentDialog(
                                         else directional[activePosition!!] = LegacyKeyOutputCodec.decode(item)
                                         if (label.isBlank()) label = item.removePrefix("@").removePrefix("pc:")
                                     },
-                                    label = { Text(item) }
+                                    label = { Text(item, maxLines = 1, fontSize = 10.sp) },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = KeyDialogPanel,
+                                        labelColor = Color(0xFFD9DFF0)
+                                    )
                                 )
                             }
+                            repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
-                Text("Main and all eight directions are saved independently.", style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Delete key", color = MaterialTheme.colorScheme.error)
+                HorizontalDivider(color = Color(0xFF303B56))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (onDelete != null) {
+                        TextButton(onClick = onDelete) { Text("Delete key", color = Color(0xFFFF8798)) }
                     }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Cancel", color = KeyDialogMuted) }
+                    Button(
+                        onClick = {
+                            if (label.isNotBlank() && mainOutput.isNotBlank()) {
+                                onSave(label.trim(), LegacyKeyOutputCodec.decode(mainOutput), directional.toMap())
+                            }
+                        },
+                        enabled = label.isNotBlank() && mainOutput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = KeyDialogAccent),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Save key") }
                 }
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = {
-                        if (label.isNotBlank() && mainOutput.isNotBlank()) {
-                            onSave(label.trim(), LegacyKeyOutputCodec.decode(mainOutput), directional.toMap())
-                        }
-                    },
-                    enabled = label.isNotBlank() && mainOutput.isNotBlank()
-                ) { Text("Save key") }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        }
+    }
 }
+
+@Composable
+private fun keyDialogFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+    focusedBorderColor = KeyDialogCyan,
+    unfocusedBorderColor = Color(0xFF46516D),
+    focusedLabelColor = KeyDialogCyan,
+    unfocusedLabelColor = KeyDialogMuted,
+    cursorColor = KeyDialogCyan
+)

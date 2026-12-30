@@ -820,94 +820,210 @@ private fun ThemePresetCard(
 @Composable
 private fun ThemeColorPicker(title: String, selected: Int, onSelect: (Int) -> Unit) {
     var showPicker by remember { mutableStateOf(false) }
-    var hex by remember(selected) { mutableStateOf("#" + selected.toUInt().toString(16).takeLast(8).uppercase()) }
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    var draft by remember(selected) { mutableIntStateOf(selected) }
+    var hex by remember(selected) { mutableStateOf("#%08X".format(selected)) }
+    var hslMode by remember { mutableStateOf(false) }
+    val recent = remember { mutableStateListOf<Int>() }
+
+    fun setDraft(value: Int) {
+        draft = value
+        hex = "#%08X".format(value)
+    }
+    fun applyDraft() {
+        onSelect(draft)
+        recent.remove(draft)
+        recent.add(0, draft)
+        while (recent.size > 8) recent.removeAt(recent.lastIndex)
+        showPicker = false
+    }
+    fun updateRgb(channel: Int, value: Int) {
+        val alpha = android.graphics.Color.alpha(draft)
+        val red = if (channel == 0) value else android.graphics.Color.red(draft)
+        val green = if (channel == 1) value else android.graphics.Color.green(draft)
+        val blue = if (channel == 2) value else android.graphics.Color.blue(draft)
+        setDraft(android.graphics.Color.argb(alpha, red, green, blue))
+    }
+    fun updateAlpha(value: Int) {
+        setDraft(android.graphics.Color.argb(value, android.graphics.Color.red(draft),
+            android.graphics.Color.green(draft), android.graphics.Color.blue(draft)))
+    }
+    fun updateHsl(index: Int, value: Float) {
+        val hsl = colorToHsl(draft)
+        hsl[index] = value
+        setDraft(hslToColor(hsl, android.graphics.Color.alpha(draft)))
+    }
+
+    Column {
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF1B2236), RoundedCornerShape(12.dp))
                 .border(1.dp, Color(0xFF303B56), RoundedCornerShape(12.dp))
-                .clickable { hex = "#%08X".format(selected); showPicker = true }
+                .clickable { setDraft(selected); showPicker = true }
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("Tap to open color picker", color = ThemeMuted, fontSize = 10.sp)
+                Text("Tap to open advanced color editor", color = ThemeMuted, fontSize = 10.sp)
             }
-            Box(Modifier.size(34.dp).background(Color(selected), RoundedCornerShape(9.dp))
+            Box(Modifier.size(36.dp).background(Color(selected), RoundedCornerShape(9.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)))
             Text("  EDIT", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
+
     if (showPicker) {
         Dialog(onDismissRequest = { showPicker = false }) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF171D30),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3A4664))
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF24262D),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF414653)),
+                shadowElevation = 22.dp
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                    Modifier.fillMaxWidth().padding(18.dp).heightIn(max = 700.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    Text("Choose $title", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(48.dp).background(Color(selected), RoundedCornerShape(12.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp)))
-                        Column {
-                            Text("CURRENT COLOR", color = ThemeCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text("#%08X".format(selected), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Text("COLOR PALETTE", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    themeSwatches.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { color ->
-                                Box(
-                                    Modifier.weight(1f).height(42.dp)
-                                        .background(Color(color), RoundedCornerShape(9.dp))
-                                        .border(
-                                            if (selected == color) 3.dp else 1.dp,
-                                            if (selected == color) ThemeCyan else Color.White.copy(alpha = 0.14f),
-                                            RoundedCornerShape(9.dp)
-                                        )
-                                        .clickable { onSelect(color); showPicker = false }
-                                )
-                            }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    Text("CUSTOM COLOR", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = hex,
-                        onValueChange = { hex = it.filter { ch -> ch.isDigit() || ch in "abcdefABCDEF#" }.take(9) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("#RRGGBB or #AARRGGBB") },
-                        colors = themeFieldColors()
+                    Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier.fillMaxWidth().height(58.dp)
+                            .background(Color(draft), RoundedCornerShape(15.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(15.dp))
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        OutlinedButton(onClick = { showPicker = false }, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                        Button(
-                            onClick = {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = hex,
+                            onValueChange = { value ->
+                                hex = value.filter { ch -> ch.isDigit() || ch in "abcdefABCDEF#" }.take(9)
                                 val raw = hex.trim().removePrefix("#")
                                 val parsed = runCatching {
-                                    val value = raw.toLong(16)
-                                    (if (raw.length == 6) (0xFF000000L or value) else value).toInt()
+                                    val v = raw.toLong(16)
+                                    (if (raw.length == 6) (0xFF000000L or v) else v).toInt()
                                 }.getOrNull()
-                                if (parsed != null && (raw.length == 6 || raw.length == 8)) {
-                                    onSelect(parsed)
-                                    showPicker = false
-                                }
+                                if (parsed != null && (raw.length == 6 || raw.length == 8)) draft = parsed
                             },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemeAccent)
-                        ) { Text("Apply color") }
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Hex #RRGGBB or #AARRGGBB") },
+                            colors = themeFieldColors()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !hslMode, onClick = { hslMode = false }, label = { Text("RGB") })
+                            FilterChip(selected = hslMode, onClick = { hslMode = true }, label = { Text("HSL") })
+                        }
+                        if (!hslMode) {
+                            ThemeColorChannel("Red", android.graphics.Color.red(draft).toFloat(), 0f, 255f) { updateRgb(0, it.toInt()) }
+                            ThemeColorChannel("Green", android.graphics.Color.green(draft).toFloat(), 0f, 255f) { updateRgb(1, it.toInt()) }
+                            ThemeColorChannel("Blue", android.graphics.Color.blue(draft).toFloat(), 0f, 255f) { updateRgb(2, it.toInt()) }
+                        } else {
+                            val hsl = colorToHsl(draft)
+                            ThemeColorChannel("Hue", hsl[0], 0f, 360f) { updateHsl(0, it) }
+                            ThemeColorChannel("Saturation", hsl[1] * 100f, 0f, 100f) { updateHsl(1, it / 100f) }
+                            ThemeColorChannel("Lightness", hsl[2] * 100f, 0f, 100f) { updateHsl(2, it / 100f) }
+                        }
+                        ThemeColorChannel("Opacity", android.graphics.Color.alpha(draft).toFloat(), 0f, 255f) { updateAlpha(it.toInt()) }
+                        if (recent.isNotEmpty()) {
+                            Text("RECENT", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                recent.forEach { color ->
+                                    Box(Modifier.size(42.dp).background(Color(color), RoundedCornerShape(10.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                        .clickable { setDraft(color) })
+                                }
+                            }
+                        }
+                        Text("PRESETS", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        themeSwatches.chunked(5).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { color ->
+                                    Box(
+                                        Modifier.weight(1f).height(42.dp).background(Color(color), RoundedCornerShape(10.dp))
+                                            .border(if (draft == color) 2.dp else 1.dp,
+                                                if (draft == color) ThemeCyan else Color.White.copy(alpha = 0.14f),
+                                                RoundedCornerShape(10.dp))
+                                            .clickable { setDraft(color) }
+                                    )
+                                }
+                                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showPicker = false }) { Text("Cancel", color = ThemeMuted) }
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = { applyDraft() }, colors = ButtonDefaults.buttonColors(containerColor = ThemeAccent),
+                            shape = RoundedCornerShape(12.dp)) { Text("Apply") }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ThemeColorChannel(
+    name: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    onChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(value.toInt().toString(), color = ThemeMuted, fontSize = 11.sp)
+        }
+        Slider(
+            value = value.coerceIn(min, max),
+            onValueChange = onChange,
+            valueRange = min..max,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(0xFFB9C9FF),
+                activeTrackColor = Color(0xFFB9C9FF),
+                inactiveTrackColor = Color(0xFF777F95)
+            )
+        )
+    }
+}
+
+private fun colorToHsl(color: Int): FloatArray {
+    val r = android.graphics.Color.red(color) / 255f
+    val g = android.graphics.Color.green(color) / 255f
+    val b = android.graphics.Color.blue(color) / 255f
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val delta = max - min
+    val lightness = (max + min) / 2f
+    val saturation = if (delta == 0f) 0f else delta / (1f - kotlin.math.abs(2f * lightness - 1f))
+    val hue = when {
+        delta == 0f -> 0f
+        max == r -> 60f * (((g - b) / delta) % 6f)
+        max == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    return floatArrayOf(hue, saturation, lightness)
+}
+
+private fun hslToColor(hsl: FloatArray, alpha: Int): Int {
+    val h = hsl[0] / 60f
+    val s = hsl[1].coerceIn(0f, 1f)
+    val l = hsl[2].coerceIn(0f, 1f)
+    val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
+    val x = c * (1f - kotlin.math.abs(h % 2f - 1f))
+    val (r1, g1, b1) = when (h.toInt()) {
+        0 -> Triple(c, x, 0f)
+        1 -> Triple(x, c, 0f)
+        2 -> Triple(0f, c, x)
+        3 -> Triple(0f, x, c)
+        4 -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    val m = l - c / 2f
+    return android.graphics.Color.argb(alpha,
+        ((r1 + m) * 255f).toInt().coerceIn(0, 255),
+        ((g1 + m) * 255f).toInt().coerceIn(0, 255),
+        ((b1 + m) * 255f).toInt().coerceIn(0, 255))
 }
 
 @Composable
