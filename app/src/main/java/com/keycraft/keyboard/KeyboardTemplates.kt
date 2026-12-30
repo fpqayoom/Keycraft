@@ -32,7 +32,10 @@ object KeyboardTemplates {
             "a:@ s:# d:$ f:_ g:- h:+ j:= k:/ l:\\\\",
             "@shift z:* x:\\ c:' v:` b:; n:! m:? @backspace",
             "ctrl alt pc:HOME pc:DPAD_LEFT pc:DPAD_DOWN pc:DPAD_UP pc:DPAD_RIGHT pc:MOVE_END",
-            "pc:INSERT pc:PAGE_UP pc:PAGE_DOWN pc:FORWARD_DEL @space @enter"
+            "pc:INSERT pc:PAGE_UP pc:PAGE_DOWN pc:FORWARD_DEL @space @enter",
+            "pc:CAPS pc:SCROLL_LOCK pc:NUM pc:SYSRQ pc:BREAK",
+            "pc:NUM7 pc:NUM8 pc:NUM9 pc:NUM_DIV pc:NUM4 pc:NUM5 pc:NUM6 pc:NUM_MUL",
+            "pc:NUM1 pc:NUM2 pc:NUM3 pc:NUM_SUB pc:NUM0 pc:NUM_DOT pc:NUM_ENTER pc:NUM_ADD"
         ),
         "Compact" to listOf(
             "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0",
@@ -59,7 +62,9 @@ object KeyboardTemplates {
         "pc:ESC" to "Esc", "pc:TAB" to "Tab", "pc:DPAD_LEFT" to "←",
         "pc:DPAD_RIGHT" to "→", "pc:DPAD_UP" to "↑", "pc:DPAD_DOWN" to "↓",
         "pc:HOME" to "Home", "pc:MOVE_END" to "End", "pc:PAGE_UP" to "PgUp",
-        "pc:PAGE_DOWN" to "PgDn", "pc:FORWARD_DEL" to "Del", "pc:INSERT" to "Ins"
+        "pc:PAGE_DOWN" to "PgDn", "pc:FORWARD_DEL" to "Del", "pc:INSERT" to "Ins",
+        "pc:CAPS" to "Caps", "pc:SCROLL_LOCK" to "ScrLk", "pc:NUM" to "Num",
+        "pc:SYSRQ" to "PrtSc", "pc:BREAK" to "Break"
     )
 
     fun create(name: String): UnifiedKeyboardLayout? = rows[name]?.let { build(name, "en", it) }
@@ -137,7 +142,7 @@ object KeyboardTemplates {
                 }
                 UnifiedKey(
                     id = "$id-$r-$i",
-                    label = labels[main] ?: main,
+                    label = labels[main] ?: if (main.startsWith("pc:F")) main.removePrefix("pc:") else main,
                     output = LegacyKeyOutputCodec.decode(main),
                     role = when {
                         main.startsWith("pc:F") -> UnifiedKeyRole.FUNCTION

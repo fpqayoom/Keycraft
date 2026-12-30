@@ -396,6 +396,7 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                             ThemeColorPicker("Key border color", theme.borderColor.takeIf { it != 0 } ?: 0xFF343B52.toInt()) {
                                 update(theme.copy(borderColor = it, borderWidthDp = if (theme.borderWidthDp == 0f) 1f else theme.borderWidthDp))
                             }
+                        }
                         ThemeSection("MULTI-STOP BACKGROUND GRADIENT", "Create a smooth blend with 2 to 8 editable color stops") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
