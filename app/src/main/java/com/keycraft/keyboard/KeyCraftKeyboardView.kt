@@ -516,7 +516,13 @@ class KeyCraftKeyboardView(
                             .mapValues { LegacyKeyOutputCodec.encode(it.value) },
                         directionalEnabled = item.directionalEnabled,
                         longPressOutput = item.longPressOutput?.let(LegacyKeyOutputCodec::encode),
-                        repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER,
+                        repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER ||
+                            encoded.lowercase() in setOf(
+                                "@space", "@backspace", "@enter", "@tab", "@delete",
+                                "pc:dpad_left", "pc:dpad_right", "pc:dpad_up", "pc:dpad_down",
+                                "pc:home", "pc:move_end", "pc:page_up", "pc:page_down",
+                                "pc:forward_del", "pc:backslash"
+                            ),
                         mainLabelSizeSp = universal.mainLabelSizeSp,
                         cornerLabelSizeSp = universal.cornerLabelSizeSp,
                         directionalLabelGapDp = universal.directionalLabelGapDp,
