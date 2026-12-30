@@ -55,7 +55,6 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var theme by remember { mutableStateOf(KeyboardThemeStore.load(context)) }
     var themeName by remember { mutableStateOf(theme.name) }
-    var hexInput by remember { mutableStateOf("#713DE3") }
     var saved by remember { mutableStateOf(KeyboardThemeStore.savedThemes(context)) }
     var favoriteNames by remember { mutableStateOf(KeyboardThemeStore.favoritePresetNames(context)) }
     var selectedCollection by remember { mutableStateOf("All themes") }

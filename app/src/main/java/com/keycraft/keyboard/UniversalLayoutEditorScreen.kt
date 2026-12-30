@@ -40,7 +40,7 @@ private val UniversalCyan = Color(0xFF22D3EE)
 @Composable
 fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var layout by remember { mutableStateOf(UnifiedKeyboardStore.active(context)) }
+    var layout by remember { mutableStateOf(UnifiedKeyboardStore.active(context) ?: CustomKeyboardPanelStore.mainLayout(context)) }
     var showLayouts by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<UnifiedKeyboardLayout?>(null) }
     var renameValue by remember { mutableStateOf("") }
