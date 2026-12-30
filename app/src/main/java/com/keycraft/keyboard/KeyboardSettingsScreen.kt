@@ -1,6 +1,8 @@
 package com.keycraft.keyboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,17 +44,17 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("KEYBOARD SETTINGS", color = Color.White,
-                        fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Tune how KeyCraft feels", color = SettingsCyan, fontSize = 12.sp)
+                    Text("Keyboard settings", color = Color.White,
+                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Make every control clear and easy to use", color = Color(0xFF9BA6C4), fontSize = 11.sp)
                 }
             }
 
@@ -250,21 +252,34 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun SettingsHero() {
     Row(
-        Modifier.fillMaxWidth().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF35216C), Color(0xFF123B52))
-            ), RoundedCornerShape(22.dp)
-        ).padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF30205F), Color(0xFF16394D), Color(0xFF17243B))
+                ),
+                RoundedCornerShape(22.dp)
+            )
+            .border(BorderStroke(1.dp, Color(0xFF51447C)), RoundedCornerShape(22.dp))
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("PERSONALIZE YOUR KEYBOARD", color = SettingsCyan,
+                fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Text("Your typing, your rhythm.", color = Color.White,
                 fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Personalize repeat, sound, popups and touch feedback.",
-                color = Color(0xFFD5D9EE), fontSize = 12.sp)
+            Text(
+                "Fine-tune layout, touch, sound and repeat behavior. Your changes save automatically.",
+                color = Color(0xFFD0D7EA), fontSize = 11.sp, lineHeight = 16.sp
+            )
         }
-        Icon(Icons.Default.Keyboard, null, tint = SettingsCyan,
-            modifier = Modifier.size(38.dp))
+        Surface(shape = RoundedCornerShape(16.dp), color = Color(0x3322D3EE),
+            border = BorderStroke(1.dp, Color(0x5522D3EE))) {
+            Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Keyboard, null, tint = SettingsCyan, modifier = Modifier.size(29.dp))
+            }
+        }
     }
 }
 
@@ -275,14 +290,26 @@ private fun SettingsSection(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        Modifier.fillMaxWidth().background(SettingsPanel, RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF171D31), Color(0xFF12182A))
+                ),
+                RoundedCornerShape(20.dp)
+            )
+            .border(BorderStroke(1.dp, Color(0xFF29334D)), RoundedCornerShape(20.dp))
             .padding(15.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = SettingsCyan, fontSize = 10.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text(subtitle, color = Color(0xFF9BA5C0), fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.width(3.dp).height(32.dp)
+                .background(SettingsCyan, RoundedCornerShape(50)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color.White, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                Text(subtitle, color = Color(0xFF9BA5C0), fontSize = 10.sp, lineHeight = 14.sp)
+            }
         }
         content()
     }
@@ -295,18 +322,33 @@ private fun SettingSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Color(0xFF929DB8), fontSize = 11.sp)
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF1B2338), RoundedCornerShape(14.dp))
+            .border(
+                BorderStroke(1.dp, if (checked) Color(0x555B4AA0) else Color(0x332F3A55)),
+                RoundedCornerShape(14.dp)
+            )
+            .padding(start = 12.dp, top = 11.dp, bottom = 11.dp, end = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Color(0xFF929DB8), fontSize = 10.sp, lineHeight = 14.sp)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange,
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = SettingsAccent,
+                checkedBorderColor = SettingsAccent,
                 uncheckedThumbColor = Color(0xFFB6BED0),
-                uncheckedTrackColor = Color(0xFF343B52)
-            ))
+                uncheckedTrackColor = Color(0xFF343B52),
+                uncheckedBorderColor = Color(0xFF4A5570)
+            )
+        )
     }
 }
 
@@ -320,12 +362,22 @@ private fun SettingSlider(
     description: String,
     onValueChange: (Float) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF1B2338), RoundedCornerShape(14.dp))
+            .border(BorderStroke(1.dp, Color(0x332F3A55)), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Color.White, fontSize = 13.sp,
+            Text(title, color = Color.White, fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(valueLabel, color = SettingsCyan, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold)
+            Surface(shape = RoundedCornerShape(8.dp), color = Color(0x3322D3EE),
+                border = BorderStroke(1.dp, Color(0x4422D3EE))) {
+                Text(valueLabel, color = SettingsCyan, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+            }
         }
         Slider(
             value = value.coerceIn(min, max),
@@ -334,9 +386,15 @@ private fun SettingSlider(
             colors = SliderDefaults.colors(
                 thumbColor = SettingsCyan,
                 activeTrackColor = SettingsAccent,
-                inactiveTrackColor = Color(0xFF343B52)
+                inactiveTrackColor = Color(0xFF343B52),
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
             )
         )
-        Text(description, color = Color(0xFF7F8AA6), fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("MIN  ${min.toInt()}", color = Color(0xFF75819D), fontSize = 9.sp)
+            Text("MAX  ${max.toInt()}", color = Color(0xFF75819D), fontSize = 9.sp)
+        }
+        Text(description, color = Color(0xFF8995B0), fontSize = 10.sp, lineHeight = 14.sp)
     }
 }
