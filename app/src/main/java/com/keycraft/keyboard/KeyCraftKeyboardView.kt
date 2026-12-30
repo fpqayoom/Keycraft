@@ -521,7 +521,7 @@ class KeyCraftKeyboardView(
                                 "@space", "@backspace", "@enter", "@tab", "@delete",
                                 "pc:dpad_left", "pc:dpad_right", "pc:dpad_up", "pc:dpad_down",
                                 "pc:home", "pc:move_end", "pc:page_up", "pc:page_down",
-                                "pc:forward_del", "pc:backslash"
+                                "pc:forward_del", "pc:backslash", "\\"
                             ),
                         mainLabelSizeSp = universal.mainLabelSizeSp,
                         cornerLabelSizeSp = universal.cornerLabelSizeSp,
