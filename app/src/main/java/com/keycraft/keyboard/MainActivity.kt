@@ -88,7 +88,6 @@ private fun KeyCraftHome(
     onEnable: () -> Unit,
     onChoose: () -> Unit
 ) {
-
     var showUniversalLayoutEditor by remember { mutableStateOf(false) }
     var showKeyboardSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
@@ -99,237 +98,151 @@ private fun KeyCraftHome(
     var showProductivityStudio by remember { mutableStateOf(false) }
     var showPanels by remember { mutableStateOf(false) }
 
-    if (showPanels) {
-        CustomKeyboardPanelsScreen(onBack = { showPanels = false })
-        return
-    }
+    if (showPanels) { CustomKeyboardPanelsScreen(onBack = { showPanels = false }); return }
+    if (showProductivityStudio) { TextExpansionStudioScreen(onBack = { showProductivityStudio = false }); return }
+    if (showKeyboardSettings) { KeyboardSettingsScreen(onBack = { showKeyboardSettings = false }); return }
+    if (showThemeStudio) { ThemeStudioScreen(onBack = { showThemeStudio = false }); return }
+    if (showSmartTyping) { SmartTypingSettingsScreen(onBack = { showSmartTyping = false }); return }
+    if (showGestureStudio) { KeyGestureStudioScreen(onBack = { showGestureStudio = false }); return }
+    if (showBackupRestore) { BackupRestoreScreen(onBack = { showBackupRestore = false }); return }
+    if (showClipboardManager) { ClipboardManagerScreen(onBack = { showClipboardManager = false }); return }
+    if (showUniversalLayoutEditor) { UniversalLayoutEditorScreen(onBack = { showUniversalLayoutEditor = false }); return }
 
-    if (showProductivityStudio) {
-        TextExpansionStudioScreen(onBack = { showProductivityStudio = false })
-        return
-    }
-
-    if (showKeyboardSettings) {
-        KeyboardSettingsScreen(onBack = { showKeyboardSettings = false })
-        return
-    }
-
-    if (showThemeStudio) {
-        ThemeStudioScreen(onBack = { showThemeStudio = false })
-        return
-    }
-
-    if (showSmartTyping) {
-        SmartTypingSettingsScreen(onBack = { showSmartTyping = false })
-        return
-    }
-    if (showGestureStudio) {
-        KeyGestureStudioScreen(onBack = { showGestureStudio = false })
-        return
-    }
-
-    if (showBackupRestore) {
-        BackupRestoreScreen(onBack = { showBackupRestore = false })
-        return
-    }
-
-    if (showClipboardManager) {
-        ClipboardManagerScreen(onBack = { showClipboardManager = false })
-        return
-    }
-
-    if (showUniversalLayoutEditor) {
-        UniversalLayoutEditorScreen(onBack = { showUniversalLayoutEditor = false })
-        return
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Night
-    ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF11132B), Night)
-                    )
-                )
+                .background(Brush.verticalGradient(listOf(Color(0xFF11152B), Night)))
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF35206B)
-                ) {
-                    Text(
-                        "K",
-                        modifier = Modifier.padding(
-                            horizontal = 17.dp,
-                            vertical = 10.dp
-                        ),
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFF35206B)) {
+                    Text("K", modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
+                        color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
                 }
-
-                Spacer(Modifier.width(12.dp))
-
-                Column {
-                    Text(
-                        "KEYCRAFT",
-                        color = Color.White,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-
-                    Text(
-                        "Your keyboard. Your rules.",
-                        color = Cyan,
-                        fontSize = 13.sp
-                    )
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("KEYCRAFT", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("YOUR KEYBOARD. YOUR RULES.", color = Color(0xFF9BA6C4),
+                        fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                }
+                Surface(shape = RoundedCornerShape(50), color = Color(0x2222D3EE)) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(6.dp).background(Cyan, RoundedCornerShape(50)))
+                        Text("PERSONAL", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Make every key\nyour own.", color = Color.White, fontSize = 30.sp,
+                    lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold)
+                Text("A powerful keyboard that adapts to the way you type.",
+                    color = Color(0xFFADB7D0), fontSize = 14.sp)
+            }
+
+            // Setup actions are grouped into one compact card to keep the main screen focused.
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF211B48), Color(0xFF171D35))),
+                        RoundedCornerShape(20.dp))
+                    .padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    "Make typing yours.",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    "A keyboard built around the way you think, type and create.",
-                    color = Color(0xFFB7BED2),
-                    fontSize = 15.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("GET STARTED", color = Cyan, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                        Text("Set up your keyboard", color = Color.White, fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold)
+                        Text("Enable KeyCraft, then make it your active keyboard.",
+                            color = Color(0xFFADB7D0), fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.Keyboard, contentDescription = null,
+                        tint = Color(0xFFBBA5FF), modifier = Modifier.size(34.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Button(onClick = onEnable, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Violet),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)) {
+                        Text("Enable keyboard", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = onChoose, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF62558F)),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)) {
+                        Text("Choose keyboard", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White)
+                    }
+                }
             }
 
-            KeyboardPreview(previewRefreshToken)
-
-            ActionCard(
-                icon = {
-                    Icon(
-                        Icons.Default.Keyboard,
-                        contentDescription = null,
-                        tint = Cyan
-                    )
-                },
-                title = "Enable KeyCraft",
-                subtitle = "Open Android keyboard settings and turn on KeyCraft.",
-                button = "Open settings",
-                onClick = onEnable
-            )
-
-            ActionCard(
-                icon = {
-                    Icon(
-                        Icons.Default.Tune,
-                        contentDescription = null,
-                        tint = Violet
-                    )
-                },
-                title = "Choose your keyboard",
-                subtitle = "Switch the active input method to KeyCraft.",
-                button = "Choose keyboard",
-                onClick = onChoose
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-
-                FeatureTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Palette,
-                    title = "Theme Studio",
-                    subtitle = "Customize keyboard",
-                    onClick = { showThemeStudio = true }
-                )
-
-                FeatureTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Tune,
-                    title = "Layout Studio",
-                    subtitle = "Design keys",
-                    onClick = { showUniversalLayoutEditor = true }
-                )
-                FeatureTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Keyboard,
-                    title = "Typing Settings",
-                    subtitle = "Repeat, sound & haptics",
-                    onClick = { showKeyboardSettings = true }
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("YOUR KEYBOARD", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("A live look at your saved layout", color = Color(0xFF8995B2), fontSize = 11.sp)
+                    }
+                    Text("PREVIEW", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp)
+                }
+                KeyboardPreview(previewRefreshToken)
             }
 
-            FeatureTile(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.Keyboard,
-                title = "Smart Typing",
-                subtitle = "Suggestions, autocorrect & personal dictionary",
-                onClick = { showSmartTyping = true }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                SectionHeading("QUICK ACCESS", "Your most-used customization tools")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Palette, "Theme Studio",
+                        "Colors & style", onClick = { showThemeStudio = true })
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Tune, "Layout Studio",
+                        "Design your keys", onClick = { showUniversalLayoutEditor = true })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Keyboard, "Typing Settings",
+                        "Feel & behavior", onClick = { showKeyboardSettings = true })
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Tune, "Smart Typing",
+                        "Auto-correct & more", onClick = { showSmartTyping = true })
+                }
+            }
 
-            FeatureTile(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.ContentCopy,
-                title = "Clipboard Manager",
-                subtitle = "Recent copied text, pinned items & cleanup",
-                onClick = { showClipboardManager = true }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                SectionHeading("MORE TOOLS", "Explore everything KeyCraft can do")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Tune, "Gesture Studio",
+                        "Eight swipe directions", onClick = { showGestureStudio = true })
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Keyboard, "Keyboard Panels",
+                        "Build custom panels", onClick = { showPanels = true })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureTile(Modifier.weight(1f), Icons.Default.ContentCopy, "Clipboard",
+                        "History & pinned text", onClick = { showClipboardManager = true })
+                    FeatureTile(Modifier.weight(1f), Icons.Default.Tune, "Productivity",
+                        "Macros & shortcuts", onClick = { showProductivityStudio = true })
+                }
+                FeatureTile(Modifier.fillMaxWidth(), Icons.Default.ContentCopy, "Backup & Restore",
+                    "Export or restore your KeyCraft setup", onClick = { showBackupRestore = true })
+            }
 
-            FeatureTile(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.Keyboard,
-                title = "Custom Keyboard Panels",
-                subtitle = "Create number, emoji and your own panels",
-                onClick = { showPanels = true }
-            )
-
-            FeatureTile(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.Tune,
-                title = "Key Gesture Studio",
-                subtitle = "Customize eight swipe directions for every key",
-                onClick = { showGestureStudio = true }
-            )
-
-            FeatureTile(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.Tune,
-                title = "Productivity Studio",
-                subtitle = "Text expansion, macros & programmable shortcuts",
-                onClick = { showProductivityStudio = true }
-            )
-
-            FeatureTile(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.Tune,
-                title = "Backup & Restore",
-                subtitle = "Export or restore your KeyCraft setup",
-                onClick = { showBackupRestore = true }
-            )
-
-            Text(
-                "KEYCRAFT  •  VERSION 0.1.0",
-                color = Color(0xFF68718A),
-                fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
+            Text("KEYCRAFT  •  VERSION 0.1.0", color = Color(0xFF65708C),
+                fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 1.1.sp)
+        Text(subtitle, color = Color(0xFF8995B2), fontSize = 11.sp)
     }
 }
 
@@ -480,61 +393,6 @@ private fun PreviewKey(
 }
 
 @Composable
-private fun ActionCard(
-    icon: @Composable () -> Unit,
-    title: String,
-    subtitle: String,
-    button: String,
-    onClick: () -> Unit
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(18.dp))
-            .padding(16.dp),
-
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            icon()
-
-            Text(
-                title,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
-            )
-        }
-
-        Text(
-            subtitle,
-            color = Color(0xFFADB5CA),
-            fontSize = 13.sp
-        )
-
-        Button(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Violet
-            ),
-
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text(
-                button,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
 private fun FeatureTile(
     modifier: Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -542,32 +400,24 @@ private fun FeatureTile(
     subtitle: String,
     onClick: () -> Unit = {}
 ) {
-    Column(
-        modifier
+    Row(
+        modifier.fillMaxWidth()
             .clickable(onClick = onClick)
-            .background(Panel, RoundedCornerShape(16.dp))
+            .background(Color(0xFF151B30), RoundedCornerShape(16.dp))
             .padding(13.dp),
-
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = Cyan
-        )
-
-        Text(
-            title,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp
-        )
-
-        Text(
-            subtitle,
-            color = Color(0xFF8993AC),
-            fontSize = 11.sp
-        )
+        Surface(shape = RoundedCornerShape(11.dp), color = Color(0x2222D3EE)) {
+            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(20.dp))
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                maxLines = 1, softWrap = false)
+            Text(subtitle, color = Color(0xFF8995B2), fontSize = 10.sp, maxLines = 2,
+                lineHeight = 13.sp)
+        }
     }
 }
