@@ -6,6 +6,8 @@ import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +21,7 @@ import kotlin.concurrent.thread
 fun LanguageSection(context: Context) {
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf("Tap a name to type in it. The 🌐 key switches between enabled languages.") }
+    var message by remember { mutableStateOf("Tap a language to make it active. The 🌐 key switches between enabled languages.") }
     val app = context.applicationContext
 
     fun work(code: String, task: () -> Unit) {
@@ -44,8 +46,8 @@ fun LanguageSection(context: Context) {
     // Reading the counter redraws the list after a change.
     val active = refresh.let { Languages.active(app) }
     val enabled = refresh.let { Languages.enabled(app) }
-    Column(Modifier.fillMaxWidth()) {
-        Text("Languages and dictionaries", color = Color.White, style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Text("Available dictionaries", color = Color.White, style = MaterialTheme.typography.titleMedium)
         Text(message, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         Languages.all.forEach { (code, name) ->
             key(code, refresh) {

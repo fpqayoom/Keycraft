@@ -86,32 +86,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 }) { Text("Reset floating position") }
             }
 
-            SettingsSection("PC FULL KEYBOARD", "Tune the physical keyboard layout and choose which sections are visible") {
-                var pc by remember { mutableStateOf(PcKeyboardStore.load(context)) }
-                fun savePc(next: PcKeyboardConfig) {
-                    pc = next
-                    PcKeyboardStore.save(context, next)
-                }
-                SettingSlider(
-                    "PC key size", "${pc.keySizePercent}%",
-                    pc.keySizePercent.toFloat(), 75f, 125f,
-                    "Adjust the size of PC Full keys"
-                ) { value -> savePc(pc.copy(keySizePercent = value.toInt())) }
-                SettingSwitch("Function row", "Show Escape and F1–F12", pc.showFunctionRow) {
-                    savePc(pc.copy(showFunctionRow = it))
-                }
-                SettingSwitch("Navigation cluster", "Show Insert, Delete, Home, End, Page keys, arrows and system keys", pc.showNavigationCluster) {
-                    savePc(pc.copy(showNavigationCluster = it))
-                }
-                SettingSwitch("Numeric keypad", "Show Num Lock and calculator-style number keys", pc.showNumpad) {
-                    savePc(pc.copy(showNumpad = it))
-                }
-                SettingSwitch("Compact key labels", "Use smaller labels to keep the full keyboard tidy", pc.compactLabels) {
-                    savePc(pc.copy(compactLabels = it))
-                }
-                TextButton(onClick = { savePc(PcKeyboardConfig()) }) { Text("Reset PC keyboard settings") }
-            }
-
             SettingsSection("SPLIT KEYBOARD", "Separate the keys into left and right thumb zones") {
                 var split by remember { mutableStateOf(SplitKeyboardStore.load(context)) }
                 fun saveSplit(next: SplitKeyboardConfig) {
@@ -142,8 +116,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     color = Color(0xFF7F8AA6), fontSize = 10.sp
                 )
             }
-
-            LanguageSection(context)
 
             KeyboardSizeSection(context)
 
