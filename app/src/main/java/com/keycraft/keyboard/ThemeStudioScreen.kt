@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
 
 private val ThemePage = Color(0xFF080A14)
 private val ThemePanel = Color(0xFF14182A)
@@ -395,34 +396,6 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
                             ThemeColorPicker("Key border color", theme.borderColor.takeIf { it != 0 } ?: 0xFF343B52.toInt()) {
                                 update(theme.copy(borderColor = it, borderWidthDp = if (theme.borderWidthDp == 0f) 1f else theme.borderWidthDp))
                             }
-                            HorizontalDivider(color = Color(0xFF343B52))
-                            Text("CUSTOM HEX COLOR", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = hexInput,
-                                    onValueChange = { hexInput = it.filter { ch -> ch.isDigit() || ch in "abcdefABCDEF#" }.take(9) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    label = { Text("#RRGGBB or #AARRGGBB") },
-                                    colors = themeFieldColors()
-                                )
-                                Button(
-                                    onClick = {
-                                        val raw = hexInput.trim().removePrefix("#")
-                                        val parsed = runCatching {
-                                            val value = raw.toLong(16)
-                                            (if (raw.length == 6) (0xFF000000L or value) else value).toInt()
-                                        }.getOrNull()
-                                        if (parsed != null && (raw.length == 6 || raw.length == 8)) {
-                                            update(theme.copy(accentColor = parsed))
-                                        } else {
-                                            message = "Enter a valid 6 or 8 digit HEX color"
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ThemeAccent)
-                                ) { Text("Apply") }
-                            }
-                        }
                         ThemeSection("MULTI-STOP BACKGROUND GRADIENT", "Create a smooth blend with 2 to 8 editable color stops") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -839,25 +812,91 @@ private fun ThemePresetCard(
 
 @Composable
 private fun ThemeColorPicker(title: String, selected: Int, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(22.dp).background(Color(selected), RoundedCornerShape(7.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(7.dp))
-            )
+    var showPicker by remember { mutableStateOf(false) }
+    var hex by remember(selected) { mutableStateOf("#" + selected.toUInt().toString(16).takeLast(8).uppercase()) }
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF1B2236), RoundedCornerShape(12.dp))
+                .border(1.dp, Color(0xFF303B56), RoundedCornerShape(12.dp))
+                .clickable { hex = "#%08X".format(selected); showPicker = true }
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Tap to open color picker", color = ThemeMuted, fontSize = 10.sp)
+            }
+            Box(Modifier.size(34.dp).background(Color(selected), RoundedCornerShape(9.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)))
+            Text("  EDIT", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
-        themeSwatches.chunked(6).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { color ->
-                    Box(
-                        Modifier.weight(1f).height(31.dp).background(Color(color), RoundedCornerShape(8.dp))
-                            .border(
-                                if (selected == color) 2.dp else 1.dp,
-                                if (selected == color) ThemeCyan else Color.White.copy(alpha = 0.12f),
-                                RoundedCornerShape(8.dp)
-                            ).clickable { onSelect(color) }
+    }
+    if (showPicker) {
+        Dialog(onDismissRequest = { showPicker = false }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF171D30),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3A4664))
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Text("Choose $title", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(48.dp).background(Color(selected), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp)))
+                        Column {
+                            Text("CURRENT COLOR", color = ThemeCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("#%08X".format(selected), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text("COLOR PALETTE", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    themeSwatches.chunked(4).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { color ->
+                                Box(
+                                    Modifier.weight(1f).height(42.dp)
+                                        .background(Color(color), RoundedCornerShape(9.dp))
+                                        .border(
+                                            if (selected == color) 3.dp else 1.dp,
+                                            if (selected == color) ThemeCyan else Color.White.copy(alpha = 0.14f),
+                                            RoundedCornerShape(9.dp)
+                                        )
+                                        .clickable { onSelect(color); showPicker = false }
+                                )
+                            }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Text("CUSTOM COLOR", color = ThemeCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = hex,
+                        onValueChange = { hex = it.filter { ch -> ch.isDigit() || ch in "abcdefABCDEF#" }.take(9) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("#RRGGBB or #AARRGGBB") },
+                        colors = themeFieldColors()
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        OutlinedButton(onClick = { showPicker = false }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        Button(
+                            onClick = {
+                                val raw = hex.trim().removePrefix("#")
+                                val parsed = runCatching {
+                                    val value = raw.toLong(16)
+                                    (if (raw.length == 6) (0xFF000000L or value) else value).toInt()
+                                }.getOrNull()
+                                if (parsed != null && (raw.length == 6 || raw.length == 8)) {
+                                    onSelect(parsed)
+                                    showPicker = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = ThemeAccent)
+                        ) { Text("Apply color") }
+                    }
                 }
             }
         }

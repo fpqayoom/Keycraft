@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -281,29 +284,88 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
     }
 
     if (showLayouts) {
-        AlertDialog(
-            onDismissRequest = { showLayouts = false },
-            title = { Text("Choose a layout") },
-            text = {
-                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("STARTER TEMPLATES", color = UniversalCyan, fontWeight = FontWeight.Bold)
-                    (KeyboardTemplates.names + listOf("English", "Arabic", "Chinese")).forEach { name ->
-                        OutlinedButton(onClick = {
-                            val template = UniversalBuiltInLayouts.create(name)
-                            val copy = UnifiedKeyboardStore.duplicate(context, template, "$name (Custom)")
-                            if (copy != null) {
-                                UnifiedKeyboardStore.setActive(context, copy.id)
-                                layout = copy
-                                showLayouts = false
-                                selectedKeyId = null
-                            } else notice = "Could not create a layout copy."
-                        }, modifier = Modifier.fillMaxWidth()) { Text("$name • Create editable copy") }
+        Dialog(onDismissRequest = { showLayouts = false }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF171D30),
+                border = BorderStroke(1.dp, Color(0xFF3A4664))
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Choose a layout", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Start with a ready-made design, then customize every key.",
+                                color = Color(0xFF9BA5C0), fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { showLayouts = false }) { Text("Close", color = UniversalCyan) }
                     }
-                    Divider()
-                    Text("SAVED LAYOUTS", color = UniversalCyan, fontWeight = FontWeight.Bold)
-                    UnifiedKeyboardStore.all(context).forEach { item ->
-                        Column(Modifier.fillMaxWidth().background(UniversalPanel, RoundedCornerShape(10.dp)).padding(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                    HorizontalDivider(color = Color(0xFF303B56))
+                    Text("STARTER LAYOUTS", color = UniversalCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        KeyboardTemplates.names.forEach { name ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .background(Color(0xFF202941), RoundedCornerShape(14.dp))
+                                    .border(1.dp, Color(0xFF35425F), RoundedCornerShape(14.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(KeyboardTemplates.description(name), color = Color(0xFF9BA5C0), fontSize = 10.sp)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val template = UniversalBuiltInLayouts.create(name)
+                                            val copy = UnifiedKeyboardStore.duplicate(context, template, "$name (Custom)")
+                                            if (copy != null) {
+                                                UnifiedKeyboardStore.setActive(context, copy.id)
+                                                layout = copy
+                                                showLayouts = false
+                                                selectedKeyId = null
+                                                keyBounds.clear()
+                                                rowBounds.clear()
+                                            } else notice = "Could not create a layout copy."
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = UniversalAccent)
+                                    ) { Text("Use layout", fontSize = 11.sp) }
+                                }
+                                val sample = UniversalBuiltInLayouts.create(name).defaultLayer()?.rows.orEmpty().take(2)
+                                sample.forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        row.take(10).forEach { key ->
+                                            Box(
+                                                Modifier.weight(key.widthWeight.coerceIn(0.7f, 1.8f))
+                                                    .height(25.dp)
+                                                    .background(Color(0xFF303A55), RoundedCornerShape(5.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(key.label, color = Color(0xFFE7ECFA), fontSize = 8.sp, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFF303B56))
+                    Text("SAVED LAYOUTS", color = UniversalCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        UnifiedKeyboardStore.all(context).forEach { item ->
+                            Row(
+                                Modifier.fillMaxWidth().background(Color(0xFF202941), RoundedCornerShape(12.dp)).padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 TextButton(onClick = {
                                     UnifiedKeyboardStore.setActive(context, item.id)
                                     layout = item
@@ -311,31 +373,31 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                                     showLayouts = false
                                     keyBounds.clear()
                                     rowBounds.clear()
-                                }, modifier = Modifier.weight(1f)) { Text((if (layout?.id == item.id) "✓ " else "") + item.name) }
+                                }, modifier = Modifier.weight(1f)) {
+                                    Text((if (layout?.id == item.id) "✓ " else "") + item.name, color = Color.White)
+                                }
                                 TextButton(onClick = { renameTarget = item; renameValue = item.name }) { Text("Rename") }
-                            }
-                            Row {
-                                TextButton(onClick = {
-                                    val copy = UnifiedKeyboardStore.duplicate(context, item)
-                                    if (copy != null) { UnifiedKeyboardStore.setActive(context, copy.id); layout = copy }
-                                    else notice = "Could not duplicate layout."
-                                }) { Text("Duplicate") }
                                 TextButton(onClick = {
                                     if (UnifiedKeyboardStore.delete(context, item.id)) layout = UnifiedKeyboardStore.active(context)
                                     else notice = "Could not delete layout."
-                                }) { Text("Delete", color = Color(0xFFFF7B86)) }
+                                }) { Text("Delete", color = Color(0xFFFF8794)) }
                             }
                         }
                     }
-                    TextButton(onClick = {
-                        val created = UnifiedKeyboardStore.createBlank(context)
-                        if (created != null) { UnifiedKeyboardStore.setActive(context, created.id); layout = created; showLayouts = false }
-                        else notice = "Could not create layout."
-                    }) { Text("+ New blank layout") }
+                    OutlinedButton(
+                        onClick = {
+                            val created = UnifiedKeyboardStore.createBlank(context)
+                            if (created != null) {
+                                UnifiedKeyboardStore.setActive(context, created.id)
+                                layout = created
+                                showLayouts = false
+                            } else notice = "Could not create layout."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("+ New blank layout") }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showLayouts = false }) { Text("Close") } }
-        )
+            }
+        }
     }
     renameTarget?.let { target ->
         AlertDialog(

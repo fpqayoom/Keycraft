@@ -1,34 +1,65 @@
 package com.keycraft.keyboard
 
-/** Complete, ready-to-type layouts. A key is "x" or "x:y", where y is its corner flick. */
+/**
+ * Built-in universal keyboard layouts.
+ * Each token is a key output; letter tokens may use "letter:swipe-output".
+ * Physical navigation/function keys use the pc: prefix.
+ */
 object KeyboardTemplates {
-    private const val BOTTOM = "@symbols @switch_layout , @space . @enter"
+    private const val BOTTOM = "@symbols @tab , @space . @enter @switch_layout"
 
-    private val rows = mapOf(
-        "QWERTY Pro" to listOf(
-            "1 2 3 4 5 6 7 8 9 0", "q:% w:^ e:~ r:| t:[ y:] u:< i:> o:{ p:}",
-            "a:@ s:# d:$ f:& g:- h:+ j:= k:( l:)", "@shift z:* x:\" c:' v:: b:; n:! m:? @backspace", BOTTOM
+    private val rows = linkedMapOf(
+        "QWERTY" to listOf(
+            "1 2 3 4 5 6 7 8 9 0",
+            "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0",
+            "a:@ s:# d:$ f:& g:- h:+ j:= k:( l:)",
+            "@shift z:* x:\\ c:' v:: b:; n:! m:? @backspace",
+            "pc:DPAD_LEFT pc:DPAD_DOWN pc:DPAD_UP pc:DPAD_RIGHT",
+            BOTTOM
         ),
-        "Corner Compact" to listOf(
-            "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0", "a:@ s:# d:$ f:& g:- h:+ j:= k:( l:)",
-            "@shift z:* x:\" c:' v:: b:; n:! m:? @backspace", BOTTOM
+        "Directional" to listOf(
+            "1 2 3 4 5 6 7 8 9 0",
+            "q w e r t y u i o p",
+            "a s d f g h j k l",
+            "@shift z x c v b n m @backspace",
+            "pc:DPAD_LEFT pc:DPAD_DOWN pc:DPAD_UP pc:DPAD_RIGHT",
+            BOTTOM
         ),
-        "Developer" to listOf(
-            "@escape @tab { } [ ] ( ) < >", "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0",
-            "a:@ s:# d:$ f:_ g:- h:+ j:= k:/ l:\\", "@shift z:* x:\" c:' v:` b:; n:! m:? @backspace",
-            "@symbols ; = @space . | @enter"
+        "Programmer" to listOf(
+            "pc:ESC pc:TAB { } [ ] ( ) < >",
+            "pc:F1 pc:F2 pc:F3 pc:F4 pc:F5 pc:F6 pc:F7 pc:F8 pc:F9 pc:F10 pc:F11 pc:F12",
+            "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0",
+            "a:@ s:# d:$ f:_ g:- h:+ j:= k:/ l:\\\\",
+            "@shift z:* x:\\ c:' v:` b:; n:! m:? @backspace",
+            "ctrl alt pc:HOME pc:DPAD_LEFT pc:DPAD_DOWN pc:DPAD_UP pc:DPAD_RIGHT pc:MOVE_END",
+            "pc:INSERT pc:PAGE_UP pc:PAGE_DOWN pc:FORWARD_DEL @space @enter"
         ),
-        "AZERTY Pro" to listOf(
-            "a:1 z:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0", "q:@ s:# d:€ f:& g:- h:+ j:= k:( l:) m:/",
-            "@shift w:* x:\" c:' v:: b:; n:! @backspace", BOTTOM
+        "Compact" to listOf(
+            "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0",
+            "a:@ s:# d:$ f:& g:- h:+ j:= k:( l:)",
+            "@shift z:* x:\\ c:' v:: b:; n:! m:? @backspace",
+            "pc:DPAD_LEFT pc:DPAD_DOWN pc:DPAD_UP pc:DPAD_RIGHT",
+            BOTTOM
         )
     )
 
-    val names = rows.keys.toList()
+    val names: List<String> = rows.keys.toList()
+
+    fun description(name: String): String = when (name) {
+        "QWERTY" -> "Everyday typing with number flicks and a dedicated arrow cluster."
+        "Directional" -> "A gesture-first layout with eight-way actions ready for customization."
+        "Programmer" -> "Symbols, brackets, function keys, modifiers and cursor navigation."
+        "Compact" -> "A shorter layout with essential directional controls."
+        else -> "A universal editable keyboard layout."
+    }
 
     private val labels = mapOf(
         "@shift" to "⇧", "@backspace" to "⌫", "@enter" to "↵", "@space" to "space",
-        "@symbols" to "?123", "@switch_layout" to "🌐", "@tab" to "⇥", "@escape" to "Esc"
+        "@symbols" to "?123", "@switch_layout" to "🌐", "@tab" to "⇥", "@escape" to "Esc",
+        "pc:ESC" to "Esc", "pc:TAB" to "Tab", "pc:DPAD_LEFT" to "←",
+        "pc:DPAD_RIGHT" to "→", "pc:DPAD_UP" to "↑", "pc:DPAD_DOWN" to "↓",
+        "pc:HOME" to "Home", "pc:MOVE_END" to "End", "pc:PAGE_UP" to "PgUp",
+        "pc:PAGE_DOWN" to "PgDn", "pc:FORWARD_DEL" to "Del", "pc:INSERT" to "Ins"
     )
 
     fun create(name: String): UnifiedKeyboardLayout? = rows[name]?.let { build(name, "en", it) }
@@ -54,7 +85,7 @@ object KeyboardTemplates {
     private const val LOW = "z x c v b n m"
 
     private fun languageRows(code: String): List<String> = when (code) {
-        "es" -> latin("q:1 w:2 e:é r:4 t:5 y:6 u:ú i:í o:ó p:0", "a:á s d f g h j k l ñ", "z x c v:¿ b:¡ n m")
+        "es" -> latin("q:1 w:2 e:é r:4 t:5 y:6 u:7 i:í o:ó p:0", "a:á s d f g h j k l ñ", "z x c v:¿ b:¡ n m")
         "fr" -> latin("a:à z:2 e:é r:è t:ê y:6 u:ù i:î o:ô p:0", "q s d f g h j k l m", "w x c:ç v:’ b n")
         "de" -> latin("q:1 w:2 e:3 r:4 t:5 z:6 u:7 i:8 o:9 p:0 ü", "a s:ß d f g h j k l ö ä", "y x c v b n m")
         "pt" -> latin("q:1 w:2 e:é r:ê t:5 y:6 u:ú i:í o:ó p:ô", "a:á s:ã d:â f:à g h j k l", "z x c:ç v:õ b n m")
@@ -81,22 +112,46 @@ object KeyboardTemplates {
         val id = "builtin-" + name.lowercase().replace(' ', '-')
         val keys = definition.mapIndexed { r, line ->
             line.split(' ').mapIndexed { i, token ->
-                // Some letters are two code points (base plus mark), so split at the colon.
+                // A pc: prefix is a physical key, not a directional-output separator.
                 val at = token.indexOf(':', 1)
-                val split = at > 0 && at < token.lastIndex
+                val split = at > 0 && at < token.lastIndex && !token.startsWith("pc:", ignoreCase = true)
                 val main = if (split) token.substring(0, at) else token
+                val extra = if (split) token.substring(at + 1) else null
+                val directions = when {
+                    extra != null -> mapOf(UnifiedSwipeDirection.UP_RIGHT to LegacyKeyOutputCodec.decode(extra))
+                    name == "Directional" && main.length == 1 && main[0].isLetter() -> {
+                        val index = "qwertyuiopasdfghjklzxcvbnm".indexOf(main.lowercase()).coerceAtLeast(0)
+                        val values = listOf("1", "2", "3", "4", "5", "6", "7", "8")
+                        mapOf(
+                            UnifiedSwipeDirection.UP to LegacyKeyOutputCodec.decode(values[index % 8]),
+                            UnifiedSwipeDirection.UP_RIGHT to LegacyKeyOutputCodec.decode("@"),
+                            UnifiedSwipeDirection.RIGHT to LegacyKeyOutputCodec.decode("#"),
+                            UnifiedSwipeDirection.DOWN_RIGHT to LegacyKeyOutputCodec.decode("$"),
+                            UnifiedSwipeDirection.DOWN to LegacyKeyOutputCodec.decode("&"),
+                            UnifiedSwipeDirection.DOWN_LEFT to LegacyKeyOutputCodec.decode("-"),
+                            UnifiedSwipeDirection.LEFT to LegacyKeyOutputCodec.decode("+"),
+                            UnifiedSwipeDirection.UP_LEFT to LegacyKeyOutputCodec.decode("=")
+                        )
+                    }
+                    else -> emptyMap()
+                }
                 UnifiedKey(
                     id = "$id-$r-$i",
                     label = labels[main] ?: main,
                     output = LegacyKeyOutputCodec.decode(main),
+                    role = when {
+                        main.startsWith("pc:F") -> UnifiedKeyRole.FUNCTION
+                        main.startsWith("pc:DPAD") || main.startsWith("pc:HOME") || main.startsWith("pc:MOVE") || main.startsWith("pc:PAGE") -> UnifiedKeyRole.NAVIGATION
+                        main.startsWith("pc:") || main in setOf("ctrl", "alt") -> UnifiedKeyRole.MODIFIER
+                        main.startsWith("@") -> UnifiedKeyRole.ACTION
+                        else -> UnifiedKeyRole.CHARACTER
+                    },
                     widthWeight = when (main) {
                         "@space" -> 4f
                         "@shift", "@backspace", "@enter", "@symbols" -> 1.5f
-                        else -> 1f
+                        else -> if (main.startsWith("pc:F")) 0.85f else 1f
                     },
-                    directionalOutputs = if (split) mapOf(
-                        UnifiedSwipeDirection.UP_RIGHT to LegacyKeyOutputCodec.decode(token.substring(at + 1))
-                    ) else emptyMap(),
+                    directionalOutputs = directions,
                     repeatPolicy = if (main.startsWith("@") && main != "@backspace" && main != "@space")
                         KeyRepeatPolicy.NEVER else KeyRepeatPolicy.DELAYED_REPEAT
                 )
