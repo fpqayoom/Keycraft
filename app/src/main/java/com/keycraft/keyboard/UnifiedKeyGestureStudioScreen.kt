@@ -205,7 +205,7 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                             val output = if (direction == "tap") key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty()
                                 else key?.directionalOutputs?.get(UnifiedSwipeDirection.fromWireName(direction))?.let(LegacyKeyOutputCodec::encode).orEmpty()
                             Column(Modifier.weight(1f).height(58.dp)
-                                 .background(if (direction == "tap") androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6242C7))) else Color(0xFF202A40), RoundedCornerShape(12.dp))
+                                 .background(if (direction == "tap") androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6242C7))) else androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF202A40), Color(0xFF202A40))), RoundedCornerShape(12.dp))
                                 .border(1.dp, if (direction == "tap") Color(0xFFB69BFF) else Color(0xFF3A4664), RoundedCornerShape(12.dp))
                                 .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center) {
