@@ -129,6 +129,27 @@ class KeyCraftKeyboardView(
     private var lastDragX = 0f
     private var lastDragY = 0f
 
+    /** Consistent icon legends for common special keys across built-in and custom layouts. */
+    private fun displayKeyLabel(key: Key): String {
+        return when (key.value.lowercase()) {
+            "shift", "@shift" -> "⇧"
+            "enter", "@enter", "pc:num_enter" -> "↵"
+            "space", "@space" -> "␣"
+            "backspace", "@backspace" -> "⌫"
+            "pc:dpad_left" -> "←"
+            "pc:dpad_up" -> "↑"
+            "pc:dpad_down" -> "↓"
+            "pc:dpad_right" -> "→"
+            "pc:home" -> "⇤"
+            "pc:move_end" -> "⇥"
+            "pc:page_up" -> "⇞"
+            "pc:page_down" -> "⇟"
+            "pc:backslash", "\\" -> "⧵"
+            "@switch_layout", "@switch_language" -> "⇄"
+            else -> key.label
+        }
+    }
+
     private fun animateKeyPress(key: Key?, down: Boolean) {
         if (!animationConfig.enabled) return
         pressAnimator?.cancel()
@@ -898,13 +919,13 @@ class KeyCraftKeyboardView(
                     key.value.length == 1 &&
                     key.value[0].isLetter() &&
                     shifted
-                ) key.value.uppercase() else key.label
+                ) key.value.uppercase() else displayKeyLabel(key)
 
                 // // Larger center legend with smaller alternate labels in a fixed 3x3 grid.
                 val hasCornerActions = key.kind == "normal" && key.directionalEnabled &&
                     key.directionalOutputs.values.any { it.isNotBlank() }
                 if (hasCornerActions && swipeConfig.showDirectionalHints) {
-                    val centerLabel = if (key.value.length == 1 && key.value[0].isLetter() && shifted) key.value.uppercase() else key.label
+                    val centerLabel = if (key.value.length == 1 && key.value[0].isLetter() && shifted) key.value.uppercase() else displayKeyLabel(key)
                     val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = key.mainLabelColor ?: theme.textColor
                         textAlign = Paint.Align.CENTER
@@ -1008,7 +1029,7 @@ class KeyCraftKeyboardView(
             paint.textSize = if (isPcFull) minOf(12f * density, rect.height() * 0.42f)
                 else if (key.label.length > 3) 23f * density else 32f * density
             val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
-            canvas.drawText(key.label, rect.centerX(), baseline, paint)
+            canvas.drawText(displayKeyLabel(key), rect.centerX(), baseline, paint)
             boxes += rect to key
             if (leftSide) leftX = rect.right + gap else rightX = rect.right + gap
         }
@@ -1084,7 +1105,7 @@ class KeyCraftKeyboardView(
             }
             canvas.drawRoundRect(popup, 12f * density, 12f * density, popupPaint)
             val baseline = popup.centerY() - (popupText.ascent() + popupText.descent()) / 2f
-            canvas.drawText(previewKey.label.take(2), popup.centerX(), baseline, popupText)
+            canvas.drawText(displayKeyLabel(previewKey).take(2), popup.centerX(), baseline, popupText)
         }
 
         if (swipeConfig.directionalPreviewEnabled && gestureRecognized &&
