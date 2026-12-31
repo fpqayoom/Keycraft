@@ -204,29 +204,42 @@ class KeyCraftImeService : InputMethodService() {
 
     private fun handleTypedText(text: String) {
         val connection = currentInputConnection ?: return
-        text.forEach { char ->
-            when {
-                isWordChar(char) || (char == '\'' && composingWord.isNotEmpty()) || (char == ';' && composingWord.isEmpty()) -> {
-                    composingWord += char
-                    connection.setComposingText(composingWord, 1)
-                    syncComposingRange(connection)
-                    updateSuggestions()
-                }
-                char.isDigit() -> {
-                    if (!finishCurrentWord()) connection.commitText(char.toString(), 1)
-                }
-                else -> {
-                    // The boundary triggers the macro. Do not then replace the
-                    // newly selected document with that same space/newline.
-                    if (finishCurrentWord()) {
+
+        // A single hardware/input action can contain several characters.
+        // Defer suggestion generation until the complete action has been applied,
+        // rather than running the typing engine once for every character.
+        deferSuggestionUpdates = true
+        try {
+            text.forEach { char ->
+                when {
+                    isWordChar(char) || (char == '\'' && composingWord.isNotEmpty()) || (char == ';' && composingWord.isEmpty()) -> {
+                        composingWord += char
+                        connection.setComposingText(composingWord, 1)
+                        syncComposingRange(connection)
                         updateSuggestions()
-                        return@forEach
                     }
-                    connection.commitText(char.toString(), 1)
-                    if (char.isWhitespace()) previousWords = (previousWords + " " + lastCommittedWord)
-                        .trim().split(Regex("\\s+")).takeLast(2).joinToString(" ")
-                    updateSuggestions()
+                    char.isDigit() -> {
+                        if (!finishCurrentWord()) connection.commitText(char.toString(), 1)
+                    }
+                    else -> {
+                        // The boundary triggers the macro. Do not then replace the
+                        // newly selected document with that same space/newline.
+                        if (finishCurrentWord()) {
+                            updateSuggestions()
+                            return@forEach
+                        }
+                        connection.commitText(char.toString(), 1)
+                        if (char.isWhitespace()) previousWords = (previousWords + " " + lastCommittedWord)
+                            .trim().split(Regex("\\s+")).takeLast(2).joinToString(" ")
+                        updateSuggestions()
+                    }
                 }
+            }
+        } finally {
+            deferSuggestionUpdates = false
+            if (suggestionsDirty) {
+                suggestionsDirty = false
+                updateSuggestions()
             }
         }
     }
@@ -381,7 +394,14 @@ class KeyCraftImeService : InputMethodService() {
         return true
     }
 
+    private var deferSuggestionUpdates = false
+    private var suggestionsDirty = false
+
     private fun updateSuggestions() {
+        if (deferSuggestionUpdates) {
+            suggestionsDirty = true
+            return
+        }
         val items = if (isSensitiveEditor() || composingWord.startsWith(";")) mutableListOf()
             else SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
         if (composingWord.isEmpty() && undoOriginal != null && undoCorrected != null) {
