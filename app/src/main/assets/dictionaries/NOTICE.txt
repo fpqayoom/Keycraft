@@ -1,0 +1,2 @@
+dictionaries/*.dictz: derived from wordfreq (https://github.com/rspeer/wordfreq) data, CC BY-SA 4.0.
+Downloaded packs: FrequencyWords (https://github.com/hermitdave/FrequencyWords), CC BY-SA 4.0 content.

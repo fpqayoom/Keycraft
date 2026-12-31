@@ -271,7 +271,7 @@ fun BackupRestoreScreen(onBack: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF080A14)) {
+    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = Color.Transparent) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(18.dp),

@@ -184,8 +184,17 @@ object CustomKeyboardPanelStore {
         return currentMainId(context, layouts)
     }
 
-    fun mainLayout(context: Context): UnifiedKeyboardLayout? =
-        mainLayoutId(context)?.let { UnifiedKeyboardStore.get(context, it) }
+    fun mainLayout(context: Context): UnifiedKeyboardLayout? {
+        mainLayoutId(context)?.let { id -> UnifiedKeyboardStore.get(context, id)?.let { return it } }
+        // First launch starts with the new universal QWERTY design as the main keyboard.
+        val starter = UnifiedKeyboardStore.duplicate(
+            context,
+            UniversalBuiltInLayouts.create("QWERTY"),
+            "QWERTY"
+        ) ?: return null
+        prefs(context).edit().putString(MAIN_LAYOUT, starter.id).apply()
+        return starter
+    }
 
     fun beginEditing(context: Context, panelId: String): Boolean {
         val current = UnifiedKeyboardStore.active(context)?.id

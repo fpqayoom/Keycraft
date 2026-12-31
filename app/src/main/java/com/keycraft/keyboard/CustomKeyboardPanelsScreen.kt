@@ -69,7 +69,7 @@ fun CustomKeyboardPanelsScreen(onBack: () -> Unit) {
         return
     }
 
-    Surface(Modifier.fillMaxSize(), color = PanelNight) {
+    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = Color.Transparent) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(16.dp),
@@ -335,8 +335,8 @@ private fun PanelCard(
 private fun PanelAction(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) {
     Button(onClick = onClick, modifier = modifier.heightIn(min = 38.dp), enabled = enabled,
         contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFF3E0), contentColor = Color.Black,
-            disabledContainerColor = Color(0xFF555555), disabledContentColor = Color(0xFFAAAAAA)),
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White,
+            disabledContainerColor = Color(0xFF343B52), disabledContentColor = Color(0xFF8995B2)),
         shape = RoundedCornerShape(8.dp)
     ) { Text(label, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
 }

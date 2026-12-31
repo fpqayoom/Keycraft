@@ -186,6 +186,8 @@ data class UnifiedKeyboardLayout(
     val builtIn: Boolean = false,
     val mainLabelSizeSp: Float = 22f,
     val cornerLabelSizeSp: Float = 10f,
+    /** Extra spacing between the center legend and directional labels. */
+    val directionalLabelGapDp: Float = 0f,
     val keyColor: Int = 0xFF252B43.toInt(),
     val mainLabelColor: Int = 0xFFF7F7FF.toInt(),
     val cornerLabelColor: Int = 0xFFB8C4E8.toInt()
@@ -201,6 +203,7 @@ data class UnifiedKeyboardLayout(
         if (id.isBlank() || name.isBlank() || name.length > 80 || layers.isEmpty()) return false
         if (!mainLabelSizeSp.isFinite() || mainLabelSizeSp !in 14f..36f) return false
         if (!cornerLabelSizeSp.isFinite() || cornerLabelSizeSp !in 6f..38f) return false
+        if (!directionalLabelGapDp.isFinite() || directionalLabelGapDp !in 0f..12f) return false
         if (layers.size > 16 || layers.count { it.id == defaultLayerId } != 1) return false
         if (layers.any { it.id.isBlank() || it.name.isBlank() || it.name.length > 48 || it.rows.size > 128 }) return false
         if (layers.map { it.id }.toSet().size != layers.size) return false

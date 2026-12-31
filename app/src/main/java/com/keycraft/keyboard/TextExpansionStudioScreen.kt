@@ -186,7 +186,7 @@ fun TextExpansionStudioScreen(onBack: () -> Unit) {
         )
     }
 
-    Surface(Modifier.fillMaxSize(), color = ExpansionNight) {
+    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = Color.Transparent) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

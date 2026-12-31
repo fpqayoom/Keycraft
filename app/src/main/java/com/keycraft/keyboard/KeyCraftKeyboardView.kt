@@ -49,6 +49,7 @@ private data class Key(
     val repeatEnabled: Boolean = true,
     val mainLabelSizeSp: Float = 22f,
     val cornerLabelSizeSp: Float = 10f,
+    val directionalLabelGapDp: Float = 0f,
     val keyColor: Int? = null,
     val mainLabelColor: Int? = null,
     val cornerLabelColor: Int? = null
@@ -348,6 +349,7 @@ class KeyCraftKeyboardView(
         "HOME" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
         "PAGE_UP" -> android.view.KeyEvent.KEYCODE_PAGE_UP
         "FORWARD_DEL" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
+        "BACKSLASH" -> android.view.KeyEvent.KEYCODE_BACKSLASH
         "MOVE_END" -> android.view.KeyEvent.KEYCODE_MOVE_END
         "PAGE_DOWN" -> android.view.KeyEvent.KEYCODE_PAGE_DOWN
         "DPAD_LEFT" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -383,8 +385,17 @@ class KeyCraftKeyboardView(
         repeatRunnable = null
     }
 
-    private fun canRepeat(key: Key): Boolean =
-        key.repeatEnabled && (key.kind == "normal" || key.value == "space" || key.value == "backspace")
+    private fun canRepeat(key: Key): Boolean {
+        if (!key.repeatEnabled) return false
+        val value = key.value.lowercase()
+        val repeatableActions = setOf(
+            "space", "backspace", "enter", "@space", "@backspace", "@enter", "@tab", "@delete",
+            "pc:dpad_left", "pc:dpad_right", "pc:dpad_up", "pc:dpad_down",
+            "pc:home", "pc:move_end", "pc:page_up", "pc:page_down", "pc:forward_del",
+            "pc:backslash"
+        )
+        return key.kind == "normal" || value in repeatableActions
+    }
 
     private fun cancelKeyLongPress() {
         longPressRunnable?.let(repeatHandler::removeCallbacks)
@@ -485,7 +496,8 @@ class KeyCraftKeyboardView(
                 listOf(Key("⌨", "@main", 1.2f, "special"))
             )
         }
-        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else CustomKeyboardPanelStore.mainLayout(context)
+        val universal = if (panelId != null) UnifiedKeyboardStore.get(context, panelId) else KeyboardTemplates.forLanguage(Languages.active(context))
+            ?: CustomKeyboardPanelStore.mainLayout(context)
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
@@ -504,9 +516,16 @@ class KeyCraftKeyboardView(
                             .mapValues { LegacyKeyOutputCodec.encode(it.value) },
                         directionalEnabled = item.directionalEnabled,
                         longPressOutput = item.longPressOutput?.let(LegacyKeyOutputCodec::encode),
-                        repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER,
+                        repeatEnabled = item.repeatPolicy != KeyRepeatPolicy.NEVER ||
+                            encoded.lowercase() in setOf(
+                                "@space", "@backspace", "@enter", "@tab", "@delete",
+                                "pc:dpad_left", "pc:dpad_right", "pc:dpad_up", "pc:dpad_down",
+                                "pc:home", "pc:move_end", "pc:page_up", "pc:page_down",
+                                "pc:forward_del", "pc:backslash", "\\"
+                            ),
                         mainLabelSizeSp = universal.mainLabelSizeSp,
                         cornerLabelSizeSp = universal.cornerLabelSizeSp,
+                        directionalLabelGapDp = universal.directionalLabelGapDp,
                         keyColor = universal.keyColor,
                         mainLabelColor = universal.mainLabelColor,
                         cornerLabelColor = universal.cornerLabelColor
@@ -660,6 +679,7 @@ class KeyCraftKeyboardView(
         activePreset = LayoutStore.getActive(context).preset
         val pcMode = if (activePreset == "PC Full") PcKeyboardStore.load(context).activeMode else "FULL"
         val desiredHeight = (FloatingKeyboardStore.keyboardHeightDp(context, floatingMode) *
+            KeyboardSizeStore.load(context).height *
             resources.displayMetrics.density).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
@@ -899,8 +919,9 @@ class KeyCraftKeyboardView(
                     }
                     val centerBaseline = rect.centerY() - (centerPaint.ascent() + centerPaint.descent()) / 2f
                     canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
-                    val xInset = rect.width() / 6f
-                    val yInset = rect.height() / 6f
+                    val labelGap = key.directionalLabelGapDp * density
+                    val xInset = (rect.width() / 6f - labelGap).coerceAtLeast(4f * density)
+                    val yInset = (rect.height() / 6f - labelGap).coerceAtLeast(4f * density)
                     val topBase = rect.top + yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
                     val sideBase = rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
                     val bottomBase = rect.bottom - yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
@@ -1197,8 +1218,8 @@ class KeyCraftKeyboardView(
                 showPressPopup(pressedKey)
                 animateKeyPress(pressedKey, true)
                 pressedKey?.let { key ->
-                    if (key.longPressOutput.isNullOrBlank()) startRepeat(key)
-                    startLongPress(key)
+                    if (canRepeat(key) && key.longPressOutput.isNullOrBlank()) startRepeat(key)
+                    else startLongPress(key)
                 }
                 invalidate()
                 return true

@@ -1,6 +1,7 @@
 package com.keycraft.keyboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,13 +27,14 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
     var newWord by remember { mutableStateOf("") }
     var words by remember { mutableStateOf(SmartTypingEngine.personalWords(context)) }
     var swipeConfig by remember { mutableStateOf(SwipeTypingSettings.load(context)) }
+    var showDictionaries by remember { mutableStateOf(false) }
 
     fun update(transform: (SmartTypingConfig) -> SmartTypingConfig) {
         config = transform(config)
         SmartTypingEngine.saveConfig(context, config)
     }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF080A14)) {
+    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = Color.Transparent) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(18.dp),
@@ -104,6 +107,56 @@ fun SmartTypingSettingsScreen(onBack: () -> Unit) {
                     },
                     color = Color(0xFF929DB8), fontSize = 11.sp
                 )
+            }
+
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF151A2D), RoundedCornerShape(18.dp))
+                    .clickable { showDictionaries = true }
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("DICTIONARIES", color = Color(0xFF22D3EE), fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold)
+                        Text("Manage language dictionaries", color = Color.White,
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Download, enable or disable dictionaries for supported languages.",
+                            color = Color(0xFF9BA5C0), fontSize = 11.sp)
+                    }
+                    Text("OPEN  ›", color = Color(0xFFB69AFF), fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (showDictionaries) {
+                Dialog(onDismissRequest = { showDictionaries = false }) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 680.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xFF111729),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF34405D))
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Dictionaries", color = Color.White, fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold)
+                                    Text("Choose the languages available to your keyboard",
+                                        color = Color(0xFF9BA5C0), fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { showDictionaries = false }) {
+                                    Text("Done", color = Color(0xFFB69AFF))
+                                }
+                            }
+                            HorizontalDivider(color = Color(0xFF2B3550))
+                            LanguageSection(context)
+                        }
+                    }
+                }
             }
 
             Column(

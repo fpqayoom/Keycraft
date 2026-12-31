@@ -238,6 +238,7 @@ object UnifiedKeyboardStore {
             .put("builtIn", layout.builtIn)
             .put("mainLabelSizeSp", layout.mainLabelSizeSp.toDouble())
             .put("cornerLabelSizeSp", layout.cornerLabelSizeSp.toDouble())
+            .put("directionalLabelGapDp", layout.directionalLabelGapDp.toDouble())
             .put("keyColor", layout.keyColor)
             .put("mainLabelColor", layout.mainLabelColor)
             .put("cornerLabelColor", layout.cornerLabelColor)
@@ -314,6 +315,7 @@ object UnifiedKeyboardStore {
             builtIn = item.optBoolean("builtIn", false),
             mainLabelSizeSp = item.optDouble("mainLabelSizeSp", 22.0).toFloat(),
             cornerLabelSizeSp = item.optDouble("cornerLabelSizeSp", 10.0).toFloat(),
+            directionalLabelGapDp = item.optDouble("directionalLabelGapDp", 0.0).toFloat(),
             keyColor = item.optInt("keyColor", 0xFF252B43.toInt()),
             mainLabelColor = item.optInt("mainLabelColor", 0xFFF7F7FF.toInt()),
             cornerLabelColor = item.optInt("cornerLabelColor", 0xFFB8C4E8.toInt())
