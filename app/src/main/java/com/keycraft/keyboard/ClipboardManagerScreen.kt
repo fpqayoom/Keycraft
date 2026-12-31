@@ -36,7 +36,6 @@ private enum class ClipboardFilter { ALL, PINNED, SNIPPETS }
 fun ClipboardManagerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var entries by remember { mutableStateOf(ClipboardHistoryStore.items(context)) }
-    var pasteMode by remember { mutableStateOf(ClipboardHistoryStore.pasteMode(context)) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(ClipboardFilter.ALL) }
     var showSnippetDialog by remember { mutableStateOf(false) }
@@ -153,29 +152,11 @@ fun ClipboardManagerScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().background(ClipboardPanel, RoundedCornerShape(16.dp)).padding(13.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text("PASTE BEHAVIOR", color = ClipboardCyan, fontSize = 11.sp)
-                Text("Choose how new clipboard copies are handled while KeyCraft is active.",
-                    color = Color(0xFFB8C1D8), fontSize = 12.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(
-                        selected = pasteMode == ClipboardPasteMode.SUGGESTION_BAR,
-                        onClick = {
-                            pasteMode = ClipboardPasteMode.SUGGESTION_BAR
-                            ClipboardHistoryStore.setPasteMode(context, pasteMode)
-                        }
-                    )
-                    Text("Show in keyboard suggestion bar", color = Color.White, fontSize = 12.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(
-                        selected = pasteMode == ClipboardPasteMode.DIRECT_INPUT,
-                        onClick = {
-                            pasteMode = ClipboardPasteMode.DIRECT_INPUT
-                            ClipboardHistoryStore.setPasteMode(context, pasteMode)
-                        }
-                    )
-                    Text("Insert new copies directly into focused field", color = Color.White, fontSize = 12.sp)
-                }
+                Text("INSTANT PASTE", color = ClipboardCyan, fontSize = 11.sp)
+                Text(
+                    "Tap the clipboard key on your keyboard to insert the latest copied or cut text at the cursor. New copies are saved here and are never inserted automatically.",
+                    color = Color(0xFFB8C1D8), fontSize = 12.sp
+                )
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
