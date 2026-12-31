@@ -1233,6 +1233,21 @@ class KeyCraftKeyboardView(
         invalidate()
     }
 
+    // Avoid allocating glide samples for near-identical coordinates while
+    // retaining the original path shape and all meaningful movement.
+    private fun appendGlidePoint(x: Float, y: Float) {
+        val last = glidePoints.lastOrNull()
+        if (last == null) {
+            glidePoints.add(PointF(x, y))
+            return
+        }
+        val dx = x - last.x
+        val dy = y - last.y
+        if (dx * dx + dy * dy >= 4f) {
+            glidePoints.add(PointF(x, y))
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val dragHandleHeight = 28f * resources.displayMetrics.density
         if (floatingMode && (draggingFloatingHandle ||
@@ -1311,9 +1326,9 @@ class KeyCraftKeyboardView(
                 if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() &&
                     !symbols && !gestureRecognized) {
                     for (i in 0 until event.historySize) {
-                        glidePoints.add(PointF(event.getHistoricalX(i), event.getHistoricalY(i)))
+                        appendGlidePoint(event.getHistoricalX(i), event.getHistoricalY(i))
                     }
-                    glidePoints.add(PointF(event.x, event.y))
+                    appendGlidePoint(event.x, event.y)
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
