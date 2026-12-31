@@ -126,6 +126,7 @@ class KeyCraftKeyboardView(
     private var activeDirectionalOutput: String? = null
     private var activeDirection: SwipeDirection? = null
     private var toneGenerator: ToneGenerator? = null
+    private var toneGeneratorVolume: Int? = null
     private var popupKey: Key? = null
     private var popupBounds: RectF? = null
     private var loadedThemeImageUri: String? = null
@@ -197,12 +198,16 @@ class KeyCraftKeyboardView(
         swipeConfig = SwipeTypingSettings.load(context)
         animationConfig = KeyPressAnimationStore.load(context)
         themeConfig = KeyboardThemeStore.load(context)
-        toneGenerator?.release()
-        toneGenerator = if (swipeConfig.keySoundEnabled && swipeConfig.keySoundVolume > 0) {
-            runCatching {
-                ToneGenerator(AudioManager.STREAM_SYSTEM, swipeConfig.keySoundVolume)
-            }.getOrNull()
-        } else null
+        val requestedVolume = swipeConfig.keySoundVolume.takeIf {
+            swipeConfig.keySoundEnabled && it > 0
+        }
+        if (requestedVolume != toneGeneratorVolume) {
+            toneGenerator?.release()
+            toneGenerator = requestedVolume?.let { volume ->
+                runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, volume) }.getOrNull()
+            }
+            toneGeneratorVolume = requestedVolume
+        }
     }
 
     private fun playKeyFeedback(includeVibration: Boolean = true) {
@@ -708,9 +713,13 @@ class KeyCraftKeyboardView(
 
     override fun onDetachedFromWindow() {
         cancelRepeat()
+        cancelKeyLongPress()
         pressAnimator?.cancel()
+        pressAnimator = null
         toneGenerator?.release()
         toneGenerator = null
+        toneGeneratorVolume = null
+        draggingFloatingHandle = false
         themeBackgroundBitmap?.recycle()
         themeBackgroundBitmap = null
         loadedThemeImageUri = null
