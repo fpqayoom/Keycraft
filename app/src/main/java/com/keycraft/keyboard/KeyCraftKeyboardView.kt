@@ -1260,7 +1260,15 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                // Keep glide and directional recognition candidates alive together.
+                // A glide becomes authoritative only after crossing three distinct
+                // letter keys; two letters alone are not enough to steal a directional swipe.
+                val crossedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                val crossedLetter = crossedKey?.takeIf {
+                    it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter()
+                }
+                if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() &&
+                    !symbols && !gestureRecognized) {
                     for (i in 0 until event.historySize) {
                         glidePoints.add(PointF(event.getHistoricalX(i), event.getHistoricalY(i)))
                     }
@@ -1269,27 +1277,28 @@ class KeyCraftKeyboardView(
                     val dy = event.y - downY
                     val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val glideStartThreshold = 18f * resources.displayMetrics.density
-                    val crossed = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
-                    if (travel >= glideStartThreshold && crossed != null &&
-                        crossed.kind == "normal" && crossed.value.length == 1 &&
-                        crossed.value[0].isLetter()) {
-                        val letter = crossed.value.lowercase()
+                    if (travel >= glideStartThreshold && crossedLetter != null) {
+                        val letter = crossedLetter.value.lowercase()
                         if (glidePath.lastOrNull() != letter) {
                             glidePath.add(letter)
-                            glideRecognized = glidePath.size >= 2
-                            if (glideRecognized) {
-                                glidePoints.add(PointF(downX, downY))
+                            if (glidePath.size >= 3) {
+                                glideRecognized = true
                                 cancelRepeat()
                                 cancelKeyLongPress()
-                                gestureRecognized = false
-                                activeDirectionalOutput = null
                                 showPressPopup(null)
                             }
                         }
                     }
                     if (glideRecognized) invalidate()
                 }
-                if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
+                // While the finger is traversing a second letter, keep both
+                // candidates pending. If it leaves the letter path before a third
+                // distinct letter is reached, directional recognition takes over.
+                val glideStillPlausible = !glideRecognized &&
+                    swipeConfig.glideTypingEnabled && glidePath.size >= 2 &&
+                    crossedLetter != null
+                if (!glideRecognized && !glideStillPlausible &&
+                    key != null && key.directionalEnabled && swipeConfig.enabled) {
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
                     val elapsed = android.os.SystemClock.uptimeMillis() - downAt
 
