@@ -472,8 +472,8 @@ class KeyCraftImeService : InputMethodService() {
         val width = if (config.enabled) {
             (metrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(1)
         } else metrics.widthPixels
-        val height = (FloatingKeyboardStore.keyboardHeightDp(this, config.enabled) * density)
-            .toInt().coerceAtLeast(1)
+        val height = (FloatingKeyboardStore.keyboardHeightDp(this, config.enabled) *
+            KeyboardSizeStore.load(this).height * density).toInt().coerceAtLeast(1)
         val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
         val safeX = if (config.enabled) config.x.coerceIn(0, maxX) else 0
@@ -504,7 +504,8 @@ class KeyCraftImeService : InputMethodService() {
         val metrics = resources.displayMetrics
         val density = metrics.density
         val width = (metrics.widthPixels * config.widthPercent / 100f).toInt().coerceAtLeast(1)
-        val height = (FloatingKeyboardStore.keyboardHeightDp(this, true) * density).toInt().coerceAtLeast(1)
+        val height = (FloatingKeyboardStore.keyboardHeightDp(this, true) *
+            KeyboardSizeStore.load(this).height * density).toInt().coerceAtLeast(1)
         val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
         val next = config.copy(
