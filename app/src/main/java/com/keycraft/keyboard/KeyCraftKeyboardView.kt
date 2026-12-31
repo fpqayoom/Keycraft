@@ -52,7 +52,9 @@ private data class Key(
     val directionalLabelGapDp: Float = 0f,
     val keyColor: Int? = null,
     val mainLabelColor: Int? = null,
-    val cornerLabelColor: Int? = null
+    val cornerLabelColor: Int? = null,
+    val rowWidthScale: Float = 1f,
+    val rowHeightScale: Float = 1f
 )
 
 class KeyCraftKeyboardView(
@@ -82,6 +84,23 @@ class KeyCraftKeyboardView(
         textSize = 30f
     }
 
+    // Reused drawing objects for the frequently executed keyboard render path.
+    private val keyFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val keyShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val keyGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val keyRipplePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val keyBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cornerCenterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    private val cornerLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT
+    }
+    private val keyShadowRect = RectF()
+    private val keyEffectRect = RectF()
+
     private var shifted = false
     private var ctrlLatched = false
     private var altLatched = false
@@ -107,6 +126,7 @@ class KeyCraftKeyboardView(
     private var activeDirectionalOutput: String? = null
     private var activeDirection: SwipeDirection? = null
     private var toneGenerator: ToneGenerator? = null
+    private var toneGeneratorVolume: Int? = null
     private var popupKey: Key? = null
     private var popupBounds: RectF? = null
     private var loadedThemeImageUri: String? = null
@@ -128,6 +148,27 @@ class KeyCraftKeyboardView(
     private var draggingFloatingHandle = false
     private var lastDragX = 0f
     private var lastDragY = 0f
+
+    /** Consistent icon legends for common special keys across built-in and custom layouts. */
+    private fun displayKeyLabel(key: Key): String {
+        return when (key.value.lowercase()) {
+            "shift", "@shift" -> "⇧"
+            "enter", "@enter", "pc:num_enter" -> "↵"
+            "space", "@space" -> "␣"
+            "backspace", "@backspace" -> "⌫"
+            "pc:dpad_left" -> "←"
+            "pc:dpad_up" -> "↑"
+            "pc:dpad_down" -> "↓"
+            "pc:dpad_right" -> "→"
+            "pc:home" -> "⇤"
+            "pc:move_end" -> "⇥"
+            "pc:page_up" -> "⇞"
+            "pc:page_down" -> "⇟"
+            "pc:backslash", "\\" -> "⧵"
+            "@switch_layout", "@switch_language" -> "⇄"
+            else -> key.label
+        }
+    }
 
     private fun animateKeyPress(key: Key?, down: Boolean) {
         if (!animationConfig.enabled) return
@@ -157,12 +198,16 @@ class KeyCraftKeyboardView(
         swipeConfig = SwipeTypingSettings.load(context)
         animationConfig = KeyPressAnimationStore.load(context)
         themeConfig = KeyboardThemeStore.load(context)
-        toneGenerator?.release()
-        toneGenerator = if (swipeConfig.keySoundEnabled && swipeConfig.keySoundVolume > 0) {
-            runCatching {
-                ToneGenerator(AudioManager.STREAM_SYSTEM, swipeConfig.keySoundVolume)
-            }.getOrNull()
-        } else null
+        val requestedVolume = swipeConfig.keySoundVolume.takeIf {
+            swipeConfig.keySoundEnabled && it > 0
+        }
+        if (requestedVolume != toneGeneratorVolume) {
+            toneGenerator?.release()
+            toneGenerator = requestedVolume?.let { volume ->
+                runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, volume) }.getOrNull()
+            }
+            toneGeneratorVolume = requestedVolume
+        }
     }
 
     private fun playKeyFeedback(includeVibration: Boolean = true) {
@@ -501,7 +546,8 @@ class KeyCraftKeyboardView(
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
-            return universalRows.map { row ->
+            val universalLayer = universal.defaultLayer()
+            return universalRows.mapIndexed { rowIndex, row ->
                 row.map { item ->
                     val encoded = LegacyKeyOutputCodec.encode(item.output)
                     val action = encoded.startsWith("@") || encoded.startsWith("pc:") ||
@@ -528,7 +574,9 @@ class KeyCraftKeyboardView(
                         directionalLabelGapDp = universal.directionalLabelGapDp,
                         keyColor = universal.keyColor,
                         mainLabelColor = universal.mainLabelColor,
-                        cornerLabelColor = universal.cornerLabelColor
+                        cornerLabelColor = universal.cornerLabelColor,
+                        rowWidthScale = universalLayer?.rowWidth(rowIndex) ?: 1f,
+                        rowHeightScale = universalLayer?.rowHeight(rowIndex) ?: 1f
                     )
                 }
             }
@@ -665,9 +713,13 @@ class KeyCraftKeyboardView(
 
     override fun onDetachedFromWindow() {
         cancelRepeat()
+        cancelKeyLongPress()
         pressAnimator?.cancel()
+        pressAnimator = null
         toneGenerator?.release()
         toneGenerator = null
+        toneGeneratorVolume = null
+        draggingFloatingHandle = false
         themeBackgroundBitmap?.recycle()
         themeBackgroundBitmap = null
         loadedThemeImageUri = null
@@ -807,17 +859,23 @@ class KeyCraftKeyboardView(
         // PC Full uses the entire keyboard surface for its physical-key rows.
         // Other layouts keep their normal bottom action row.
         val pcConfig = if (isPcFull) PcKeyboardStore.load(context) else PcKeyboardConfig()
-        val rowHeight = (height - top - 10f * density) /
+        val defaultRowHeight = (height - top - 10f * density) /
             (activeRows.size + if (isPcFull || activePreset == "UNIVERSAL") 0.2f else 1.25f) *
             (if (isPcFull) pcConfig.keySizePercent / 100f else 1f)
         val splitConfig = SplitKeyboardStore.load(context)
+        val universalHeightTotal = activeRows.sumOf { (it.firstOrNull()?.rowHeightScale ?: 1f).toDouble() }.toFloat().coerceAtLeast(0.01f)
+        val universalAvailableHeight = height - top - 10f * density - gap * (activeRows.size - 1).coerceAtLeast(0)
+        var currentRowTop = top
         activeRows.forEachIndexed { rowIndex, keys ->
+            val rowHeight = if (activePreset == "UNIVERSAL") {
+                universalAvailableHeight * (keys.firstOrNull()?.rowHeightScale ?: 1f) / universalHeightTotal
+            } else defaultRowHeight
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
-            val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat()
-            val available = width - 2 * pad -
-                gap * (keys.size - 1) - centerGap
-
-            var x = pad
+            val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(0.01f)
+            val fullAvailable = width - 2 * pad - gap * (keys.size - 1) - centerGap
+            val rowWidthScale = (keys.firstOrNull()?.rowWidthScale ?: 1f).coerceIn(0.5f, 1.5f)
+            val available = fullAvailable * rowWidthScale
+            var x = pad + (fullAvailable - available) / 2f
             if (rowIndex == 1 && activePreset in setOf("QWERTY", "PC Extended") && !symbols) {
                 x += 10f * density
             }
@@ -825,7 +883,7 @@ class KeyCraftKeyboardView(
             keys.forEach { key ->
                 x += key.gapBefore * density
                 val w = available * key.weight / totalWeight
-                val rowTop = top + rowIndex * (rowHeight + gap)
+                val rowTop = currentRowTop
                 val keyHeight = rowHeight * key.heightScale.coerceIn(0.7f, 1.4f)
                 val rect = RectF(
                     x,
@@ -850,14 +908,25 @@ class KeyCraftKeyboardView(
                     drawRect.set(drawRect.centerX()-halfW,drawRect.centerY()-halfH,drawRect.centerX()+halfW,drawRect.centerY()+halfH)
                 }
                 if (animating && animationConfig.style == KeyPressAnimationStyle.GLOW && progress > 0f) {
-                    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=theme.accentColor; alpha=(110*animationConfig.intensity*progress).toInt().coerceIn(0,120) }
-                    val glowRect=RectF(rect).apply { inset(-3f*density,-3f*density) }
-                    canvas.drawRoundRect(glowRect,keyRadius+4f*density,keyRadius+4f*density,glow)
+                    keyGlowPaint.apply {
+                        color = theme.accentColor
+                        alpha = (110 * animationConfig.intensity * progress).toInt().coerceIn(0, 120)
+                        style = Paint.Style.FILL
+                    }
+                    keyEffectRect.set(rect)
+                    keyEffectRect.inset(-3f * density, -3f * density)
+                    canvas.drawRoundRect(keyEffectRect, keyRadius + 4f * density, keyRadius + 4f * density, keyGlowPaint)
                 }
                 if (animating && animationConfig.style == KeyPressAnimationStyle.RIPPLE && progress > 0f) {
-                    val ripple=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=theme.textColor; alpha=(95*animationConfig.intensity*progress).toInt().coerceIn(0,100); style=Paint.Style.STROKE; strokeWidth=2f*density }
-                    val rippleRect=RectF(rect).apply { inset(-2f*density*progress,-2f*density*progress) }
-                    canvas.drawRoundRect(rippleRect,keyRadius,keyRadius,ripple)
+                    keyRipplePaint.apply {
+                        color = theme.textColor
+                        alpha = (95 * animationConfig.intensity * progress).toInt().coerceIn(0, 100)
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2f * density
+                    }
+                    keyEffectRect.set(rect)
+                    keyEffectRect.inset(-2f * density * progress, -2f * density * progress)
+                    canvas.drawRoundRect(keyEffectRect, keyRadius, keyRadius, keyRipplePaint)
                 }
                 val isFunctionKey = key.value.startsWith("pc:") || key.value.startsWith("pcmode:") ||
                     key.value in listOf("ctrl", "alt", "meta", "tab", "escape", "delete")
@@ -866,11 +935,20 @@ class KeyCraftKeyboardView(
                     isFunctionKey && theme.functionKeyColor != 0 -> theme.functionKeyColor
                     else -> key.keyColor ?: theme.keyColor
                 }
-                val normalFill = Paint(keyPaint).apply { color = configuredKeyColor }
+                val normalFill = keyFillPaint.apply {
+                    set(keyPaint)
+                    color = configuredKeyColor
+                    shader = null
+                }
                 if (theme.keyShadowEnabled) {
-                    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.keyShadowColor }
-                    val shadowRect = RectF(drawRect).apply { offset(0f, 2f * density) }
-                    canvas.drawRoundRect(shadowRect, keyRadius, keyRadius, shadow)
+                    keyShadowPaint.apply {
+                        color = theme.keyShadowColor
+                        style = Paint.Style.FILL
+                        alpha = 255
+                    }
+                    keyShadowRect.set(drawRect)
+                    keyShadowRect.offset(0f, 2f * density)
+                    canvas.drawRoundRect(keyShadowRect, keyRadius, keyRadius, keyShadowPaint)
                 }
                 if (theme.keyGradientEnabled && theme.keyGradientEndColor != 0) {
                     normalFill.shader = LinearGradient(
@@ -879,52 +957,55 @@ class KeyCraftKeyboardView(
                     )
                 }
                 if (animating && theme.pressedKeyColor != 0 && progress > 0f) {
-                    val pressedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.pressedKeyColor }
-                    canvas.drawRoundRect(drawRect, keyRadius, keyRadius, pressedFill)
+                    keyFillPaint.apply {
+                        color = theme.pressedKeyColor
+                        shader = null
+                        style = Paint.Style.FILL
+                        alpha = 255
+                    }
+                    canvas.drawRoundRect(drawRect, keyRadius, keyRadius, keyFillPaint)
                 } else {
                     canvas.drawRoundRect(drawRect, keyRadius, keyRadius, if (accent && theme.specialKeyColor == 0) accentPaint else normalFill)
                 }
                 normalFill.shader = null
                 if (theme.borderWidthDp > 0f) {
-                    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    keyBorderPaint.apply {
                         color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
                         style = Paint.Style.STROKE
                         strokeWidth = theme.borderWidthDp * density
+                        alpha = 255
                     }
-                    canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
+                    canvas.drawRoundRect(rect, keyRadius, keyRadius, keyBorderPaint)
                 }
 
                 val label = if (
                     key.value.length == 1 &&
                     key.value[0].isLetter() &&
                     shifted
-                ) key.value.uppercase() else key.label
+                ) key.value.uppercase() else displayKeyLabel(key)
 
                 // // Larger center legend with smaller alternate labels in a fixed 3x3 grid.
                 val hasCornerActions = key.kind == "normal" && key.directionalEnabled &&
                     key.directionalOutputs.values.any { it.isNotBlank() }
                 if (hasCornerActions && swipeConfig.showDirectionalHints) {
-                    val centerLabel = if (key.value.length == 1 && key.value[0].isLetter() && shifted) key.value.uppercase() else key.label
-                    val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    val centerLabel = if (key.value.length == 1 && key.value[0].isLetter() && shifted) key.value.uppercase() else displayKeyLabel(key)
+                    cornerCenterPaint.apply {
                         color = key.mainLabelColor ?: theme.textColor
-                        textAlign = Paint.Align.CENTER
-                        typeface = android.graphics.Typeface.DEFAULT_BOLD
                         textSize = (key.mainLabelSizeSp * density).coerceAtMost(rect.height() * 0.48f)
                     }
-                    val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    cornerLabelPaint.apply {
                         color = key.cornerLabelColor ?: theme.secondaryTextColor
-                        textAlign = Paint.Align.CENTER
-                        typeface = android.graphics.Typeface.DEFAULT
                         textSize = (key.cornerLabelSizeSp * density).coerceAtMost(rect.height() * 0.22f)
                     }
-                    val centerBaseline = rect.centerY() - (centerPaint.ascent() + centerPaint.descent()) / 2f
-                    canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, centerPaint)
+                    val centerBaseline = rect.centerY() - (cornerCenterPaint.ascent() + cornerCenterPaint.descent()) / 2f
+                    canvas.drawText(centerLabel.take(2), rect.centerX(), centerBaseline, cornerCenterPaint)
                     val labelGap = key.directionalLabelGapDp * density
                     val xInset = (rect.width() / 6f - labelGap).coerceAtLeast(4f * density)
                     val yInset = (rect.height() / 6f - labelGap).coerceAtLeast(4f * density)
-                    val topBase = rect.top + yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
-                    val sideBase = rect.centerY() - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
-                    val bottomBase = rect.bottom - yInset - (cornerPaint.ascent() + cornerPaint.descent()) / 2f
+                    val cornerFontOffset = (cornerLabelPaint.ascent() + cornerLabelPaint.descent()) / 2f
+                    val topBase = rect.top + yInset - cornerFontOffset
+                    val sideBase = rect.centerY() - cornerFontOffset
+                    val bottomBase = rect.bottom - yInset - cornerFontOffset
                     val positions = mapOf(
                         "up_left" to (rect.left + xInset to topBase), "up" to (rect.centerX() to topBase),
                         "up_right" to (rect.right - xInset to topBase), "left" to (rect.left + xInset to sideBase),
@@ -940,7 +1021,7 @@ class KeyCraftKeyboardView(
                                 "@select_all" -> "ALL"; "@copy" -> "COPY"; "@paste" -> "PASTE"
                                 else -> output.take(3)
                             }
-                            canvas.drawText(legend, position.first, position.second, cornerPaint)
+                            canvas.drawText(legend, position.first, position.second, cornerLabelPaint)
                         }
                     }
                 } else {
@@ -955,9 +1036,10 @@ class KeyCraftKeyboardView(
                 boxes += rect to key
                 x += w + gap
             }
+            currentRowTop += rowHeight + gap
         }
 
-        val bottomY = top + activeRows.size * (rowHeight + gap)
+        val bottomY = currentRowTop
         val bottomKeys = if (isPcFull || activePreset == "UNIVERSAL") emptyList() else if (splitConfig.enabled) listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),
@@ -997,18 +1079,19 @@ class KeyCraftKeyboardView(
             val keyRadius = theme.cornerRadiusDp * density
             canvas.drawRoundRect(rect, keyRadius, keyRadius, if (accent) accentPaint else keyPaint)
             if (theme.borderWidthDp > 0f) {
-                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                keyBorderPaint.apply {
                     color = theme.borderColor.takeIf { it != 0 } ?: theme.secondaryTextColor
                     style = Paint.Style.STROKE
                     strokeWidth = theme.borderWidthDp * density
+                    alpha = 255
                 }
-                canvas.drawRoundRect(rect, keyRadius, keyRadius, borderPaint)
+                canvas.drawRoundRect(rect, keyRadius, keyRadius, keyBorderPaint)
             }
             val paint = if (key.label.length > 3) smallPaint else textPaint
             paint.textSize = if (isPcFull) minOf(12f * density, rect.height() * 0.42f)
                 else if (key.label.length > 3) 23f * density else 32f * density
             val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2
-            canvas.drawText(key.label, rect.centerX(), baseline, paint)
+            canvas.drawText(displayKeyLabel(key), rect.centerX(), baseline, paint)
             boxes += rect to key
             if (leftSide) leftX = rect.right + gap else rightX = rect.right + gap
         }
@@ -1084,7 +1167,7 @@ class KeyCraftKeyboardView(
             }
             canvas.drawRoundRect(popup, 12f * density, 12f * density, popupPaint)
             val baseline = popup.centerY() - (popupText.ascent() + popupText.descent()) / 2f
-            canvas.drawText(previewKey.label.take(2), popup.centerX(), baseline, popupText)
+            canvas.drawText(displayKeyLabel(previewKey).take(2), popup.centerX(), baseline, popupText)
         }
 
         if (swipeConfig.directionalPreviewEnabled && gestureRecognized &&
@@ -1159,6 +1242,21 @@ class KeyCraftKeyboardView(
         invalidate()
     }
 
+    // Avoid allocating glide samples for near-identical coordinates while
+    // retaining the original path shape and all meaningful movement.
+    private fun appendGlidePoint(x: Float, y: Float) {
+        val last = glidePoints.lastOrNull()
+        if (last == null) {
+            glidePoints.add(PointF(x, y))
+            return
+        }
+        val dx = x - last.x
+        val dy = y - last.y
+        if (dx * dx + dy * dy >= 4f) {
+            glidePoints.add(PointF(x, y))
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val dragHandleHeight = 28f * resources.displayMetrics.density
         if (floatingMode && (draggingFloatingHandle ||
@@ -1227,36 +1325,45 @@ class KeyCraftKeyboardView(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = pressedKey
-                if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() && !symbols) {
+                // Keep glide and directional recognition candidates alive together.
+                // A glide becomes authoritative only after crossing three distinct
+                // letter keys; two letters alone are not enough to steal a directional swipe.
+                val crossedKey = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
+                val crossedLetter = crossedKey?.takeIf {
+                    it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter()
+                }
+                if (swipeConfig.glideTypingEnabled && glidePath.isNotEmpty() &&
+                    !symbols && !gestureRecognized) {
                     for (i in 0 until event.historySize) {
-                        glidePoints.add(PointF(event.getHistoricalX(i), event.getHistoricalY(i)))
+                        appendGlidePoint(event.getHistoricalX(i), event.getHistoricalY(i))
                     }
-                    glidePoints.add(PointF(event.x, event.y))
+                    appendGlidePoint(event.x, event.y)
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val travel = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
                     val glideStartThreshold = 18f * resources.displayMetrics.density
-                    val crossed = hitBoxes.firstOrNull { it.first.contains(event.x, event.y) }?.second
-                    if (travel >= glideStartThreshold && crossed != null &&
-                        crossed.kind == "normal" && crossed.value.length == 1 &&
-                        crossed.value[0].isLetter()) {
-                        val letter = crossed.value.lowercase()
+                    if (travel >= glideStartThreshold && crossedLetter != null) {
+                        val letter = crossedLetter.value.lowercase()
                         if (glidePath.lastOrNull() != letter) {
                             glidePath.add(letter)
-                            glideRecognized = glidePath.size >= 2
-                            if (glideRecognized) {
-                                glidePoints.add(PointF(downX, downY))
+                            if (glidePath.size >= 3) {
+                                glideRecognized = true
                                 cancelRepeat()
                                 cancelKeyLongPress()
-                                gestureRecognized = false
-                                activeDirectionalOutput = null
                                 showPressPopup(null)
                             }
                         }
                     }
                     if (glideRecognized) invalidate()
                 }
-                if (!glideRecognized && key != null && key.directionalEnabled && swipeConfig.enabled) {
+                // While the finger is traversing a second letter, keep both
+                // candidates pending. If it leaves the letter path before a third
+                // distinct letter is reached, directional recognition takes over.
+                val glideStillPlausible = !glideRecognized &&
+                    swipeConfig.glideTypingEnabled && glidePath.size >= 2 &&
+                    crossedLetter != null
+                if (!glideRecognized && !glideStillPlausible &&
+                    key != null && key.directionalEnabled && swipeConfig.enabled) {
                     val threshold = swipeConfig.minimumDistanceDp * resources.displayMetrics.density
                     val elapsed = android.os.SystemClock.uptimeMillis() - downAt
 

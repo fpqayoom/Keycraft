@@ -7,6 +7,7 @@ package com.keycraft.keyboard
  */
 object KeyboardTemplates {
     private const val BOTTOM = "@symbols @tab , @space . @enter @switch_layout"
+    private const val DEFAULT_BOTTOM = "@symbols . @space . @enter @switch_layout"
 
     private val rows = linkedMapOf(
         "QWERTY" to listOf(
@@ -14,8 +15,7 @@ object KeyboardTemplates {
             "q:1 w:2 e:3 r:4 t:5 y:6 u:7 i:8 o:9 p:0",
             "a:@ s:# d:$ f:& g:- h:+ j:= k:( l:)",
             "@shift z:* x:\\ c:' v:: b:; n:! m:? @backspace",
-            "pc:DPAD_LEFT pc:DPAD_DOWN pc:DPAD_UP pc:DPAD_RIGHT",
-            BOTTOM
+            DEFAULT_BOTTOM
         ),
         "Directional" to listOf(
             "1 2 3 4 5 6 7 8 9 0",

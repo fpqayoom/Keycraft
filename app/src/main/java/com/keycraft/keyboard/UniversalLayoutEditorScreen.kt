@@ -85,9 +85,31 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         val current = ensureLayout()
         val layer = current.defaultLayer() ?: return
         val changed = transform(layer.rows)
-        update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = changed) else it }))
+        fun carrySizing(newRow: List<UnifiedKey>, oldSizing: List<Float>): Float {
+            val oldIndex = layer.rows.indexOfFirst { oldRow ->
+                oldRow.any { oldKey -> newRow.any { it.id == oldKey.id } }
+            }
+            return if (oldIndex >= 0) oldSizing.getOrNull(oldIndex) ?: 1f else 1f
+        }
+        val updatedLayer = layer.copy(
+            rows = changed,
+            rowWidthWeights = changed.map { carrySizing(it, layer.rowWidthWeights) },
+            rowHeightWeights = changed.map { carrySizing(it, layer.rowHeightWeights) }
+        )
+        update(current.copy(layers = current.layers.map { if (it.id == layer.id) updatedLayer else it }))
         keyBounds.clear()
         rowBounds.clear()
+    }
+
+    fun updateRowSizing(rowIndex: Int, width: Float? = null, height: Float? = null) {
+        val current = layout ?: return
+        val layer = current.defaultLayer() ?: return
+        val widths = layer.rows.indices.map { layer.rowWidth(it) }.toMutableList()
+        val heights = layer.rows.indices.map { layer.rowHeight(it) }.toMutableList()
+        if (width != null) widths[rowIndex] = width.coerceIn(0.5f, 1.5f)
+        if (height != null) heights[rowIndex] = height.coerceIn(0.5f, 1.5f)
+        val updated = layer.copy(rowWidthWeights = widths, rowHeightWeights = heights)
+        update(current.copy(layers = current.layers.map { if (it.id == layer.id) updated else it }))
     }
     fun addKey(rowIndex: Int, label: String, output: KeyOutput, directions: Map<UnifiedSwipeDirection, KeyOutput>) {
         val current = ensureLayout()
@@ -110,13 +132,13 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows.map { r -> r.toList() }) else it }))
         selectedKeyId = key.id
     }
-    fun saveKey(key: UnifiedKey?, rowIndex: Int, label: String, output: KeyOutput, directions: Map<UnifiedSwipeDirection, KeyOutput>) {
+    fun saveKey(key: UnifiedKey?, rowIndex: Int, label: String, output: KeyOutput, directions: Map<UnifiedSwipeDirection, KeyOutput>, width: Float, height: Float) {
         if (key == null) addKey(rowIndex, label, output, directions)
         else {
             val current = layout ?: return
             val layer = current.defaultLayer() ?: return
             val rows = layer.rows.map { row -> row.map { old ->
-                if (old.id == key.id) old.copy(label = label, output = output, directionalOutputs = directions) else old
+                if (old.id == key.id) old.copy(label = label, output = output, directionalOutputs = directions, widthWeight = width, heightWeight = height) else old
             } }
             update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows) else it }))
         }
@@ -188,6 +210,8 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                 Text("This layout has no editable layer.", color = Color.White)
             } else {
                 activeLayer.rows.forEachIndexed { rowIndex, row ->
+                    val rowWidth = activeLayer.rowWidth(rowIndex)
+                    val rowHeight = activeLayer.rowHeight(rowIndex)
                     Column(
                         Modifier.fillMaxWidth().onGloballyPositioned { rowBounds[rowIndex] = it.boundsInRoot() }
                             .background(UniversalPanel, RoundedCornerShape(14.dp)).padding(9.dp),
@@ -206,14 +230,24 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
                                 else changeRows { it.filterIndexed { i, _ -> i != rowIndex } }
                             }) { Text("Delete", color = Color(0xFFFF7B86)) }
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("WIDTH " + (rowWidth * 100).toInt() + "%", color = UniversalCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Slider(value = rowWidth, onValueChange = { updateRowSizing(rowIndex, width = it) }, valueRange = 0.5f..1.5f)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("HEIGHT " + (rowHeight * 100).toInt() + "%", color = UniversalCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Slider(value = rowHeight, onValueChange = { updateRowSizing(rowIndex, height = it) }, valueRange = 0.5f..1.5f)
+                            }
+                        }
                         Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            Modifier.fillMaxWidth(rowWidth).align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             row.forEach { key ->
                                 val selected = selectedKeyId == key.id
                                 Surface(
-                                    modifier = Modifier.width((88 * key.widthWeight).dp).height((94 * key.heightWeight).dp)
+                                    modifier = Modifier.width((88 * key.widthWeight).dp).height((94 * key.heightWeight * rowHeight).dp)
                                         .onGloballyPositioned { keyBounds[key.id] = it.boundsInRoot() }
                                         .graphicsLayer { translationX = if (draggingKeyId == key.id) dragDelta.x else 0f; translationY = if (draggingKeyId == key.id) dragDelta.y else 0f }
                                         .pointerInput(key.id, rowIndex) {
@@ -275,9 +309,11 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
             initialLabel = key?.label.orEmpty(),
             initialOutput = key?.let { LegacyKeyOutputCodec.encode(it.output) }.orEmpty(),
             initialDirectionalOutputs = key?.directionalOutputs.orEmpty(),
+            initialWidthWeight = key?.widthWeight ?: 1f,
+            initialHeightWeight = key?.heightWeight ?: 1f,
             onDismiss = { addKeyRow = null; editingKey = null },
-            onSave = { label, output, directions ->
-                saveKey(key, targetRow, label, output, directions)
+            onSave = { label, output, directions, width, height ->
+                saveKey(key, targetRow, label, output, directions, width, height)
             },
             onDelete = key?.let { existingKey -> { deleteKey(existingKey) } }
         )

@@ -27,8 +27,10 @@ internal fun UniversalKeyAssignmentDialog(
     initialLabel: String,
     initialOutput: String,
     initialDirectionalOutputs: Map<UnifiedSwipeDirection, KeyOutput> = emptyMap(),
+    initialWidthWeight: Float = 1f,
+    initialHeightWeight: Float = 1f,
     onDismiss: () -> Unit,
-    onSave: (String, KeyOutput, Map<UnifiedSwipeDirection, KeyOutput>) -> Unit,
+    onSave: (String, KeyOutput, Map<UnifiedSwipeDirection, KeyOutput>, Float, Float) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val positions = listOf(
@@ -50,6 +52,8 @@ internal fun UniversalKeyAssignmentDialog(
     val panelSuggestions = remember(context) { CustomKeyboardPanelStore.all(context).map { "@${it.code}" } }
     val suggestions = baseSuggestions + listOf("@main", "@numpad", "@emoji") + panelSuggestions
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
+    var keyWidth by remember(initialWidthWeight) { mutableStateOf(initialWidthWeight.coerceIn(0.5f, 3f)) }
+    var keyHeight by remember(initialHeightWeight) { mutableStateOf(initialHeightWeight.coerceIn(0.7f, 1.4f)) }
     var search by remember { mutableStateOf("") }
     var activePosition by remember { mutableStateOf<UnifiedSwipeDirection?>(null) }
     var mainOutput by remember(initialOutput, initialLabel) { mutableStateOf(initialOutput.ifBlank { initialLabel }) }
@@ -91,6 +95,21 @@ internal fun UniversalKeyAssignmentDialog(
                         label = { Text("Key label") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         colors = keyDialogFieldColors()
                     )
+                    Surface(color = KeyDialogPanel, shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("KEY WIDTH", color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("${(keyWidth * 100).toInt()}%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            Slider(value = keyWidth, onValueChange = { keyWidth = it }, valueRange = 0.5f..3f)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("KEY HEIGHT", color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("${(keyHeight * 100).toInt()}%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            Slider(value = keyHeight, onValueChange = { keyHeight = it }, valueRange = 0.7f..1.4f)
+                            Text("Resize this key independently from the rest of its row.", color = KeyDialogMuted, fontSize = 10.sp)
+                        }
+                    }
                     Text("DIRECTION MAP", color = KeyDialogCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text("Choose which position you are editing", color = KeyDialogMuted, fontSize = 11.sp)
                     positions.chunked(3).forEachIndexed { rowIndex, row ->
@@ -170,7 +189,7 @@ internal fun UniversalKeyAssignmentDialog(
                     Button(
                         onClick = {
                             if (label.isNotBlank() && mainOutput.isNotBlank()) {
-                                onSave(label.trim(), LegacyKeyOutputCodec.decode(mainOutput), directional.toMap())
+                                onSave(label.trim(), LegacyKeyOutputCodec.decode(mainOutput), directional.toMap(), keyWidth, keyHeight)
                             }
                         },
                         enabled = label.isNotBlank() && mainOutput.isNotBlank(),

@@ -227,6 +227,8 @@ object UnifiedKeyboardStore {
                     .put("id", layer.id)
                     .put("name", layer.name)
                     .put("rows", rows)
+                    .put("rowWidthWeights", JSONArray().apply { layer.rowWidthWeights.forEach { put(it.toDouble()) } })
+                    .put("rowHeightWeights", JSONArray().apply { layer.rowHeightWeights.forEach { put(it.toDouble()) } })
             )
         }
         return JSONObject()
@@ -297,7 +299,15 @@ object UnifiedKeyboardStore {
                 }
                 rows.add(keys)
             }
-            layers.add(UnifiedKeyboardLayer(layerId, layerName, rows))
+            val rowWidthsJson = layerJson.optJSONArray("rowWidthWeights")
+            val rowHeightsJson = layerJson.optJSONArray("rowHeightWeights")
+            val rowWidths = buildList {
+                if (rowWidthsJson != null) for (i in 0 until minOf(rowWidthsJson.length(), rows.size)) add(rowWidthsJson.optDouble(i, 1.0).toFloat())
+            }
+            val rowHeights = buildList {
+                if (rowHeightsJson != null) for (i in 0 until minOf(rowHeightsJson.length(), rows.size)) add(rowHeightsJson.optDouble(i, 1.0).toFloat())
+            }
+            layers.add(UnifiedKeyboardLayer(layerId, layerName, rows, rowWidths, rowHeights))
         }
         val formFactor = runCatching {
             KeyboardFormFactor.valueOf(item.optString("formFactor", "UNIVERSAL"))

@@ -23,6 +23,15 @@ object SmartTypingEngine {
     private const val FREQUENCIES = "learned_word_frequencies"
     private const val BIGRAMS = "learned_next_words"
 
+    // Parsed preference data is reused across keystrokes. Raw-value checks keep the
+    // cache coherent even when another settings screen edits SharedPreferences.
+    @Volatile private var cachedWordsRaw: String? = null
+    @Volatile private var cachedWords: Set<String> = emptySet()
+    @Volatile private var cachedFrequenciesRaw: String? = null
+    @Volatile private var cachedFrequencies: Map<String, Int> = emptyMap()
+    @Volatile private var cachedBigramsRaw: String? = null
+    @Volatile private var cachedBigrams: Map<String, List<String>> = emptyMap()
+
     // Broad offline English starter lexicon. User and learned words are added at runtime.
     private val dictionary = """
         a abandon ability able about above abroad absence absolute absolutely absorb abuse academic
@@ -517,26 +526,67 @@ object SmartTypingEngine {
         val key = previousWords.trim().lowercase().split(Regex("\\s+"))
             .filter { it.isNotBlank() }.takeLast(2).joinToString(" ")
         if (key.isBlank()) return emptyList()
-        val json = runCatching {
-            JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BIGRAMS, "{}") ?: "{}")
-        }.getOrDefault(JSONObject())
-        val list = json.optJSONArray(key) ?: return emptyList()
-        return (0 until list.length()).mapNotNull { list.optJSONObject(it)?.optString("word") }
+        return loadBigrams(context)[key].orEmpty()
+    }
+
+    private fun loadBigrams(context: Context): Map<String, List<String>> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(BIGRAMS, "{}") ?: "{}"
+        if (cachedBigramsRaw == raw) return cachedBigrams
+        val parsed = runCatching {
+            val json = JSONObject(raw)
+            buildMap {
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val list = json.optJSONArray(key) ?: continue
+                    put(key, (0 until list.length()).mapNotNull { index ->
+                        list.optJSONObject(index)?.optString("word")?.takeIf(String::isNotBlank)
+                    })
+                }
+            }
+        }.getOrDefault(emptyMap())
+        synchronized(this) {
+            if (cachedBigramsRaw != raw) {
+                cachedBigrams = parsed
+                cachedBigramsRaw = raw
+            }
+            return cachedBigrams
+        }
     }
 
     private fun loadFrequencies(context: Context): Map<String, Int> {
-        val json = runCatching {
-            JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(FREQUENCIES, "{}") ?: "{}")
-        }.getOrDefault(JSONObject())
-        return json.keys().asSequence().associateWith { json.optInt(it) }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(FREQUENCIES, "{}") ?: "{}"
+        if (cachedFrequenciesRaw == raw) return cachedFrequencies
+        val parsed = runCatching {
+            val json = JSONObject(raw)
+            json.keys().asSequence().associateWith { json.optInt(it) }
+        }.getOrDefault(emptyMap())
+        synchronized(this) {
+            if (cachedFrequenciesRaw != raw) {
+                cachedFrequencies = parsed
+                cachedFrequenciesRaw = raw
+            }
+            return cachedFrequencies
+        }
     }
 
     private fun loadWords(context: Context): Set<String> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(WORDS, "[]") ?: "[]"
-        return runCatching {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(WORDS, "[]") ?: "[]"
+        if (cachedWordsRaw == raw) return cachedWords
+        val parsed = runCatching {
             val json = JSONArray(raw)
             (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank) }.toSet()
         }.getOrDefault(emptySet())
+        synchronized(this) {
+            if (cachedWordsRaw != raw) {
+                cachedWords = parsed
+                cachedWordsRaw = raw
+            }
+            return cachedWords
+        }
     }
 
     private fun matchCase(source: String, candidate: String): String =

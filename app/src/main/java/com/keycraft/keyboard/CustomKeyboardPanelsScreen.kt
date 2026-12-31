@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -304,7 +305,10 @@ private fun PanelCard(
     onDefault: () -> Unit, onEdit: () -> Unit, onRenameName: (() -> Unit)? = null,
     canDelete: Boolean = true, canRenameId: Boolean = true
 ) {
-    Column(Modifier.fillMaxWidth().background(Color.Black, RoundedCornerShape(12.dp)).padding(13.dp),
+    Column(Modifier.fillMaxWidth()
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1B2338), Color(0xFF141A2B))), RoundedCornerShape(18.dp))
+        .border(1.dp, Color(0xFF303B59), RoundedCornerShape(18.dp))
+        .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -317,12 +321,16 @@ private fun PanelCard(
             }
         }
         Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            PanelAction("Share", onShare, Modifier.weight(1f))
-            PanelAction("Rename ID", onRenameId, Modifier.weight(1.25f), canRenameId)
-            PanelAction("Copy", onCopy, Modifier.weight(.85f))
-            PanelAction("Delete", onDelete, Modifier.weight(.95f), canDelete)
-            PanelAction(if (isDefault) "Default ✓" else "Default", onDefault, Modifier.weight(1f))
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                PanelAction("Share", onShare, Modifier.weight(1f))
+                PanelAction("Copy", onCopy, Modifier.weight(1f))
+                PanelAction(if (isDefault) "Default ✓" else "Set default", onDefault, Modifier.weight(1.15f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                PanelAction("Rename ID", onRenameId, Modifier.weight(1f), canRenameId)
+                PanelAction("Delete", onDelete, Modifier.weight(1f), canDelete)
+            }
         }
         Row {
             TextButton(onClick = onEdit) { Text("Edit layout") }
@@ -337,6 +345,6 @@ private fun PanelAction(label: String, onClick: () -> Unit, modifier: Modifier, 
         contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6), contentColor = Color.White,
             disabledContainerColor = Color(0xFF343B52), disabledContentColor = Color(0xFF8995B2)),
-        shape = RoundedCornerShape(8.dp)
-    ) { Text(label, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
+        shape = RoundedCornerShape(11.dp)
+    ) { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
