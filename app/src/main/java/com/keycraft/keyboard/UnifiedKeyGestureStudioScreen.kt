@@ -1,6 +1,7 @@
 package com.keycraft.keyboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -91,11 +92,11 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                     Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("KEY GESTURE STUDIO", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("KEY GESTURE STUDIO", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Configure gestures on the active universal keyboard", color = UnifiedGestureCyan, fontSize = 11.sp)
                 }
             }
-            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
+            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF303B59), RoundedCornerShape(18.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ACTIVE KEYBOARD LAYOUT", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Box {
@@ -125,7 +126,7 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Text("These are the same saved keys the keyboard renderer reads.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+                Text("These are the same saved keys the keyboard renderer reads.", color = Color(0xFFB4BED5), fontSize = 12.sp)
                 Text("PANEL ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     panelActionTokens.forEach { (token, title) ->
@@ -164,7 +165,8 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                             val output = if (direction == "tap") key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty()
                                 else key?.directionalOutputs?.get(UnifiedSwipeDirection.fromWireName(direction))?.let(LegacyKeyOutputCodec::encode).orEmpty()
                             Column(Modifier.weight(1f).height(58.dp)
-                                .background(if (direction == "tap") UnifiedGesturePurple else Color(0xFF252B43), RoundedCornerShape(9.dp))
+                                .background(if (direction == "tap") UnifiedGesturePurple else Color(0xFF252E47), RoundedCornerShape(12.dp))
+                                .border(1.dp, if (direction == "tap") Color(0xFFB69BFF) else Color(0xFF3A4664), RoundedCornerShape(12.dp))
                                 .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center) {
                                 Text(when(direction) {

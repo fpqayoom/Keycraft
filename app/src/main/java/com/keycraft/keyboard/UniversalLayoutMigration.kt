@@ -34,8 +34,14 @@ object UniversalLayoutMigration {
 
         val legacyLayouts = LayoutStore.getLayouts(appContext)
         val activeLegacy = LayoutStore.getActive(appContext)
+        // A clean install should start from the current universal KeyCraft keyboard,
+        // not import the obsolete legacy "Default QWERTY" seed as a separate layout.
+        val freshDefaultInstall = existingActive == null &&
+            UnifiedKeyboardStore.all(appContext).isEmpty() &&
+            legacyLayouts.size == 1 && legacyLayouts.single().id == "default-qwerty"
 
         legacyLayouts.forEach { saved ->
+            if (freshDefaultInstall) return@forEach
             if (UnifiedKeyboardStore.get(appContext, saved.id) != null) return@forEach
             val editable = AdvancedKeyStore.get(appContext, saved)
             val converted = UnifiedKeyboardLayoutAdapter.fromMobile(
@@ -72,6 +78,7 @@ object UniversalLayoutMigration {
             // safe fallback instead of silently switching the user to QWERTY.
             val legacyPcIsActive = activeLegacy.preset == "PC Full"
             activeId = when {
+                freshDefaultInstall -> CustomKeyboardPanelStore.mainLayout(appContext)?.id
                 legacyPcIsActive && activePc != null &&
                     UnifiedKeyboardStore.get(appContext, activePc.id) != null -> activePc.id
                 legacyPcIsActive -> null
