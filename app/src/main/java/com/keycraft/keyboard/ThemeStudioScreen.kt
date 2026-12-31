@@ -123,7 +123,7 @@ fun ThemeStudioScreen(onBack: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = ThemePage) {
+    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = Color.Transparent) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
