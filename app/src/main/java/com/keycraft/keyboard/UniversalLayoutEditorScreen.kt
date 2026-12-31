@@ -151,7 +151,7 @@ fun UniversalLayoutEditorScreen(onBack: () -> Unit) {
         update(current.copy(layers = current.layers.map { if (it.id == layer.id) it.copy(rows = rows) else it }))
     }
 
-    Surface(Modifier.fillMaxSize(), color = UniversalBg) {
+    Surface(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF11172B), Color(0xFF080A14)))), color = UniversalBg) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(16.dp),
