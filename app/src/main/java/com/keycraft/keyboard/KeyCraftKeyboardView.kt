@@ -52,7 +52,9 @@ private data class Key(
     val directionalLabelGapDp: Float = 0f,
     val keyColor: Int? = null,
     val mainLabelColor: Int? = null,
-    val cornerLabelColor: Int? = null
+    val cornerLabelColor: Int? = null,
+    val rowWidthScale: Float = 1f,
+    val rowHeightScale: Float = 1f
 )
 
 class KeyCraftKeyboardView(
@@ -522,7 +524,8 @@ class KeyCraftKeyboardView(
         val universalRows = universal?.defaultLayer()?.rows
         if (universal != null && !universalRows.isNullOrEmpty()) {
             activePreset = "UNIVERSAL"
-            return universalRows.map { row ->
+            val universalLayer = universal.defaultLayer()
+            return universalRows.mapIndexed { rowIndex, row ->
                 row.map { item ->
                     val encoded = LegacyKeyOutputCodec.encode(item.output)
                     val action = encoded.startsWith("@") || encoded.startsWith("pc:") ||
@@ -549,7 +552,9 @@ class KeyCraftKeyboardView(
                         directionalLabelGapDp = universal.directionalLabelGapDp,
                         keyColor = universal.keyColor,
                         mainLabelColor = universal.mainLabelColor,
-                        cornerLabelColor = universal.cornerLabelColor
+                        cornerLabelColor = universal.cornerLabelColor,
+                        rowWidthScale = universalLayer?.rowWidth(rowIndex) ?: 1f,
+                        rowHeightScale = universalLayer?.rowHeight(rowIndex) ?: 1f
                     )
                 }
             }
@@ -828,17 +833,23 @@ class KeyCraftKeyboardView(
         // PC Full uses the entire keyboard surface for its physical-key rows.
         // Other layouts keep their normal bottom action row.
         val pcConfig = if (isPcFull) PcKeyboardStore.load(context) else PcKeyboardConfig()
-        val rowHeight = (height - top - 10f * density) /
+        val defaultRowHeight = (height - top - 10f * density) /
             (activeRows.size + if (isPcFull || activePreset == "UNIVERSAL") 0.2f else 1.25f) *
             (if (isPcFull) pcConfig.keySizePercent / 100f else 1f)
         val splitConfig = SplitKeyboardStore.load(context)
+        val universalHeightTotal = activeRows.sumOf { (it.firstOrNull()?.rowHeightScale ?: 1f).toDouble() }.toFloat().coerceAtLeast(0.01f)
+        val universalAvailableHeight = height - top - 10f * density - gap * (activeRows.size - 1).coerceAtLeast(0)
+        var currentRowTop = top
         activeRows.forEachIndexed { rowIndex, keys ->
+            val rowHeight = if (activePreset == "UNIVERSAL") {
+                universalAvailableHeight * (keys.firstOrNull()?.rowHeightScale ?: 1f) / universalHeightTotal
+            } else defaultRowHeight
             val centerGap = keys.sumOf { it.gapBefore.toDouble() }.toFloat() * density
-            val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat()
-            val available = width - 2 * pad -
-                gap * (keys.size - 1) - centerGap
-
-            var x = pad
+            val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(0.01f)
+            val fullAvailable = width - 2 * pad - gap * (keys.size - 1) - centerGap
+            val rowWidthScale = (keys.firstOrNull()?.rowWidthScale ?: 1f).coerceIn(0.5f, 1.5f)
+            val available = fullAvailable * rowWidthScale
+            var x = pad + (fullAvailable - available) / 2f
             if (rowIndex == 1 && activePreset in setOf("QWERTY", "PC Extended") && !symbols) {
                 x += 10f * density
             }
@@ -846,7 +857,7 @@ class KeyCraftKeyboardView(
             keys.forEach { key ->
                 x += key.gapBefore * density
                 val w = available * key.weight / totalWeight
-                val rowTop = top + rowIndex * (rowHeight + gap)
+                val rowTop = currentRowTop
                 val keyHeight = rowHeight * key.heightScale.coerceIn(0.7f, 1.4f)
                 val rect = RectF(
                     x,
@@ -976,9 +987,10 @@ class KeyCraftKeyboardView(
                 boxes += rect to key
                 x += w + gap
             }
+            currentRowTop += rowHeight + gap
         }
 
-        val bottomY = top + activeRows.size * (rowHeight + gap)
+        val bottomY = currentRowTop
         val bottomKeys = if (isPcFull || activePreset == "UNIVERSAL") emptyList() else if (splitConfig.enabled) listOf(
             Key(if (symbols) "ABC" else "?123", "symbols", 1.2f, "special"),
             Key(",", ",", 0.8f),

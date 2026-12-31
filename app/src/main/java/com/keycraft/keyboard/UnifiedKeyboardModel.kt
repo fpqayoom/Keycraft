@@ -173,8 +173,14 @@ data class UnifiedKeyboardLayer(
     val id: String,
     val name: String,
     /** Empty rows are allowed while a user is building a layout. */
-    val rows: List<List<UnifiedKey>>
-)
+    val rows: List<List<UnifiedKey>>,
+    /** Width and height multipliers for each row, indexed in the same order as rows. */
+    val rowWidthWeights: List<Float> = emptyList(),
+    val rowHeightWeights: List<Float> = emptyList()
+) {
+    fun rowWidth(index: Int): Float = rowWidthWeights.getOrNull(index) ?: 1f
+    fun rowHeight(index: Int): Float = rowHeightWeights.getOrNull(index) ?: 1f
+}
 
 data class UnifiedKeyboardLayout(
     val id: String,
@@ -205,7 +211,12 @@ data class UnifiedKeyboardLayout(
         if (!cornerLabelSizeSp.isFinite() || cornerLabelSizeSp !in 6f..38f) return false
         if (!directionalLabelGapDp.isFinite() || directionalLabelGapDp !in 0f..12f) return false
         if (layers.size > 16 || layers.count { it.id == defaultLayerId } != 1) return false
-        if (layers.any { it.id.isBlank() || it.name.isBlank() || it.name.length > 48 || it.rows.size > 128 }) return false
+        if (layers.any { layer ->
+            layer.id.isBlank() || layer.name.isBlank() || layer.name.length > 48 || layer.rows.size > 128 ||
+                layer.rowWidthWeights.size > layer.rows.size || layer.rowHeightWeights.size > layer.rows.size ||
+                layer.rowWidthWeights.any { !it.isFinite() || it !in 0.5f..1.5f } ||
+                layer.rowHeightWeights.any { !it.isFinite() || it !in 0.5f..1.5f }
+        }) return false
         if (layers.map { it.id }.toSet().size != layers.size) return false
         if (layers.any { layer -> layer.rows.any { it.size > 128 } }) return false
         val allKeys = layers.flatMap { layer -> layer.rows.flatten() }
