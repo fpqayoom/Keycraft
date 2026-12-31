@@ -87,18 +87,56 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("KEY GESTURE STUDIO", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Configure gestures on the active universal keyboard", color = UnifiedGestureCyan, fontSize = 11.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("GESTURE STUDIO", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp)
+                    Text("Make every swipe do more.", color = UnifiedGestureCyan, fontSize = 12.sp)
+                }
+                Box(
+                    Modifier.background(Color(0xFF1B2940), RoundedCornerShape(12.dp))
+                        .border(1.dp, UnifiedGestureCyan.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text("8-WAY", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF303B59), RoundedCornerShape(18.dp)).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ACTIVE KEYBOARD LAYOUT", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(Color(0xFF202B4A), Color(0xFF171B32), Color(0xFF252044))
+                        ), RoundedCornerShape(22.dp)
+                    )
+                    .border(1.dp, Color(0xFF6673A8).copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                    .padding(17.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("YOUR KEY. YOUR RULES.", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Assign an action to each direction, then fine-tune how gestures feel across your keyboard.", color = Color(0xFFCAD4EC), fontSize = 12.sp, lineHeight = 18.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf("↗ 8 directions", "⌁ Custom actions", "✦ Auto-save").forEach { item ->
+                        Box(Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
+                            Text(item, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().background(Color(0xFF141B2D), RoundedCornerShape(20.dp)).border(1.dp, Color(0xFF35415F), RoundedCornerShape(20.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("SETUP", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("Choose your layout and key", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("01", color = Color(0xFF697795), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("ACTIVE KEYBOARD LAYOUT", color = Color(0xFF9DAAC7), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                 Box {
                     OutlinedButton(onClick = { layoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(layout?.name ?: "Choose layout", color = Color.White)
@@ -112,7 +150,7 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Text("SELECT KEY", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("KEY TO CUSTOMIZE", color = Color(0xFF9DAAC7), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                 Box {
                     OutlinedButton(onClick = { keyMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = keys.isNotEmpty()) {
                         Text(key?.label ?: "Choose a key", color = Color.White)
@@ -126,7 +164,7 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Text("These are the same saved keys the keyboard renderer reads.", color = Color(0xFFB4BED5), fontSize = 12.sp)
+                Text("You're editing the real saved key used by the keyboard.", color = Color(0xFF9DAAC7), fontSize = 11.sp)
                 Text("PANEL ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     panelActionTokens.forEach { (token, title) ->
@@ -148,12 +186,14 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                     )
                 )
             }
-            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.fillMaxWidth().background(Color(0xFF141B2D), RoundedCornerShape(20.dp))
+                .border(1.dp, Color(0xFF35415F), RoundedCornerShape(20.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("GESTURES FOR THIS KEY", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("A tap keeps the key's normal output.", color = Color(0xFFADB5CA), fontSize = 11.sp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("GESTURE MAP", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("Eight ways to interact", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Tap stays as the key's normal output.", color = Color(0xFFADB5CA), fontSize = 11.sp)
                     }
                     Switch(checked = key?.directionalEnabled ?: false, enabled = key != null && layout?.builtIn == false,
                         onCheckedChange = { enabled -> updateKey { it.copy(directionalEnabled = enabled) } })
@@ -165,7 +205,7 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                             val output = if (direction == "tap") key?.output?.let(LegacyKeyOutputCodec::encode).orEmpty()
                                 else key?.directionalOutputs?.get(UnifiedSwipeDirection.fromWireName(direction))?.let(LegacyKeyOutputCodec::encode).orEmpty()
                             Column(Modifier.weight(1f).height(58.dp)
-                                .background(if (direction == "tap") UnifiedGesturePurple else Color(0xFF252E47), RoundedCornerShape(12.dp))
+                                 .background(if (direction == "tap") androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6242C7))) else Color(0xFF202A40), RoundedCornerShape(12.dp))
                                 .border(1.dp, if (direction == "tap") Color(0xFFB69BFF) else Color(0xFF3A4664), RoundedCornerShape(12.dp))
                                 .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center) {
@@ -174,12 +214,16 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                                     "left" -> "←"; "tap" -> "TAP"; "right" -> "→"
                                     "down_left" -> "↙"; "down" -> "↓"; else -> "↘"
                                 }, color = Color(0xFFBFC8E5), fontSize = 11.sp)
-                                Text(output.ifBlank { "—" }, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                                Text(output.ifBlank { "—" }, color = if (output.isBlank()) Color(0xFF74819D) else Color.White, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
-                Text("ASSIGN SWIPE ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("DIRECTION ACTIONS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("02 / 03", color = Color(0xFF697795), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
                 directions.forEach { (wireName, title) ->
                     val direction = UnifiedSwipeDirection.fromWireName(wireName)!!
                     val value = key?.directionalOutputs?.get(direction)?.let(LegacyKeyOutputCodec::encode).orEmpty()
@@ -242,18 +286,21 @@ fun UnifiedKeyGestureStudioScreen(onBack: () -> Unit) {
                 }
                 Text("Repeat timing follows the existing Keyboard Settings. A long-press action takes priority over normal key repeat.", color = Color(0xFFADB5CA), fontSize = 11.sp)
             }
-            Column(Modifier.fillMaxWidth().background(UnifiedGesturePanel, RoundedCornerShape(16.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("GLOBAL GESTURE SETTINGS", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().background(Color(0xFF141B2D), RoundedCornerShape(20.dp))
+                .border(1.dp, Color(0xFF35415F), RoundedCornerShape(20.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PREFERENCES", color = UnifiedGestureCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("Tune gesture behavior", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("03 / 03  ·  Applies across your keyboard", color = Color(0xFF9DAAC7), fontSize = 11.sp)
                 GestureSettingSwitch("Enable eight-direction gestures", config.enabled) { updateConfig(config.copy(enabled = it)) }
                 GestureSettingSwitch("Show direction hints on keys", config.showDirectionalHints) { updateConfig(config.copy(showDirectionalHints = it)) }
                 GestureSettingSwitch("Haptic feedback", config.hapticFeedback) { updateConfig(config.copy(hapticFeedback = it)) }
                 GestureSettingSwitch("Directional repeat", config.directionalRepeatEnabled) { updateConfig(config.copy(directionalRepeatEnabled = it)) }
-                Text("Swipe distance: ${config.minimumDistanceDp.toInt()} dp", color = Color.White)
+                GestureSliderLabel("Swipe distance", "${config.minimumDistanceDp.toInt()} dp")
                 Slider(value = config.minimumDistanceDp, onValueChange = { updateConfig(config.copy(minimumDistanceDp = it)) }, valueRange = 8f..70f)
-                Text("Gesture timeout: ${config.maximumGestureDurationMs} ms", color = Color.White)
+                GestureSliderLabel("Gesture timeout", "${config.maximumGestureDurationMs} ms")
                 Slider(value = config.maximumGestureDurationMs.toFloat(), onValueChange = { updateConfig(config.copy(maximumGestureDurationMs = it.toLong())) }, valueRange = 150f..1200f)
-                Text("Diagonal sensitivity: ${(config.diagonalRatio * 100).toInt()}%", color = Color.White)
+                GestureSliderLabel("Diagonal sensitivity", "${(config.diagonalRatio * 100).toInt()}%")
                 Slider(value = config.diagonalRatio, onValueChange = { updateConfig(config.copy(diagonalRatio = it)) }, valueRange = 0.25f..0.9f)
             }
         }
@@ -269,5 +316,14 @@ private fun GestureSettingSwitch(title: String, checked: Boolean, onChange: (Boo
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+
+@Composable
+private fun GestureSliderLabel(title: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color(0xFFE4EAF8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(value, color = UnifiedGestureCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
