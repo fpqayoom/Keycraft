@@ -1236,18 +1236,12 @@ class KeyCraftKeyboardView(
                 glidePath.clear()
                 glidePoints.clear()
                 glideRecognized = false
-                // Directional keys own the complete touch gesture. Do not
-                // begin a glide path on a key that has assigned directional actions.
                 if (swipeConfig.glideTypingEnabled && !symbols) {
-                    pressedKey?.takeIf {
-                        it.kind == "normal" &&
-                            it.value.length == 1 &&
-                            it.value[0].isLetter() &&
-                            !(it.directionalEnabled && it.directionalOutputs.values.any { output -> output.isNotBlank() })
-                    }?.let {
-                        glidePath.add(it.value.lowercase())
-                        glidePoints.add(PointF(event.x, event.y))
-                    }
+                    pressedKey?.takeIf { it.kind == "normal" && it.value.length == 1 && it.value[0].isLetter() }
+                        ?.let {
+                            glidePath.add(it.value.lowercase())
+                            glidePoints.add(PointF(event.x, event.y))
+                        }
                 }
                 gestureRecognized = false
                 activeDirection = null
