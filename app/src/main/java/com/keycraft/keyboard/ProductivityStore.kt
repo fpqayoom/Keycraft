@@ -126,7 +126,7 @@ object ProductivityStore {
     }
 
     fun saveSnippet(context: Context, value: ProductivitySnippet): Boolean {
-        if (value.template.isBlank() || value.template.length > MAX_TEXT) return false
+        if (value.template.isBlank() || value.template.length > MAX_TEXT || !validShortcut(value.shortcut)) return false
         val list = snippets(context).toMutableList()
         val index = list.indexOfFirst { it.id == value.id }
         if (index >= 0) list[index] = value else if (list.size < MAX_ITEMS) list.add(value) else return false
@@ -173,7 +173,7 @@ object ProductivityStore {
         return removed
     }
 
-    fun findMacro(context: Context, shortcut: String): ProductivityMacro? =
+    fun findSnippet(context: Context, shortcut: String): ProductivitySnippet? =\n        snippets(context).firstOrNull { it.enabled && it.shortcut.equals(shortcut, true) }\n\n    fun findMacro(context: Context, shortcut: String): ProductivityMacro? =
         macros(context).firstOrNull { it.enabled && it.shortcut.equals(shortcut, true) }
 
     fun findAction(context: Context, shortcut: String): ProductivityAction? =
@@ -204,7 +204,7 @@ object ProductivityStore {
         })
 
     private fun ProductivitySnippet.toJson() = JSONObject().put("id", id).put("name", name)
-        .put("template", template).put("favorite", favorite).put("enabled", enabled)
+        .put("template", template).put("shortcut", shortcut).put("favorite", favorite).put("enabled", enabled)
 
     private fun ProductivityAction.toJson() = JSONObject().put("id", id).put("name", name)
         .put("shortcut", shortcut).put("action", action).put("value", value).put("enabled", enabled)
