@@ -257,8 +257,8 @@ class KeyCraftImeService : InputMethodService() {
                     TextExpansionStore.expandTemplate(this, step.value), 1
                 )
                 "SPACE" -> connection.commitText(" ", 1)
-                "TAB" -> connection.commitText("\\t", 1)
-                "ENTER" -> connection.commitText("\\n", 1)
+                "TAB" -> connection.commitText("\t", 1)
+                "ENTER" -> connection.commitText("\n", 1)
                 "BACKSPACE" -> connection.deleteSurroundingText(1, 0)
                 "CURSOR_LEFT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_LEFT)
                 "CURSOR_RIGHT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -283,8 +283,8 @@ class KeyCraftImeService : InputMethodService() {
         when (action) {
             "TEXT" -> connection.commitText(TextExpansionStore.expandTemplate(this, value), 1)
             "SPACE" -> connection.commitText(" ", 1)
-            "TAB" -> connection.commitText("\\t", 1)
-            "ENTER" -> connection.commitText("\\n", 1)
+            "TAB" -> connection.commitText("\t", 1)
+            "ENTER" -> connection.commitText("\n", 1)
             "BACKSPACE" -> connection.deleteSurroundingText(1, 0)
             "CURSOR_LEFT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_LEFT)
             "CURSOR_RIGHT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -302,10 +302,10 @@ class KeyCraftImeService : InputMethodService() {
                     val transformed = when (action) {
                         "UPPERCASE" -> selected.uppercase()
                         "LOWERCASE" -> selected.lowercase()
-                        "TITLE_CASE" -> selected.split(Regex("(\\\\s+)")).joinToString("") { part ->
+                        "TITLE_CASE" -> selected.split(Regex("(\\s+)")).joinToString("") { part ->
                             if (part.isBlank()) part else part.replaceFirstChar { it.uppercase() }
                         }
-                        "WRAP_QUOTES" -> "\\\"$selected\\\""
+                        "WRAP_QUOTES" -> "\"$selected\""
                         else -> "($selected)"
                     }
                     connection.commitText(transformed, 1)
