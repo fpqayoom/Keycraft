@@ -334,19 +334,25 @@ class KeyCraftImeService : InputMethodService() {
             val sensitive = isSensitiveEditor()
             val profile = ProductivityStore.profileFor(this, currentInputEditorInfo?.packageName)
             val productivityAllowed = !sensitive
+            val snippet = if (productivityAllowed && (profile?.snippetsEnabled ?: true))
+                ProductivityStore.findSnippet(this, original) else null
             val macro = if (productivityAllowed && (profile?.macrosEnabled ?: true))
                 ProductivityStore.findMacro(this, original) else null
             val customAction = if (productivityAllowed) ProductivityStore.findAction(this, original) else null
             val expansion = if (productivityAllowed && (profile?.snippetsEnabled ?: true))
                 TextExpansionStore.find(this, original) else null
-            if (macro != null || customAction != null || expansion != null) {
+            if (snippet != null || macro != null || customAction != null || expansion != null) {
                 connection.commitText("", 1)
                 composingWord = ""
                 composingStart = -1
                 composingEnd = -1
                 undoOriginal = null
                 undoCorrected = null
-                if (macro != null) {
+                if (snippet != null) {
+                    val expandedText = TextExpansionStore.expandTemplate(this, snippet.template)
+                    connection.commitText(expandedText, 1)
+                    lastCommittedWord = expandedText
+                } else if (macro != null) {
                     selectedAll = runProductivityMacro(connection, macro)
                 } else if (customAction != null) {
                     selectedAll = runProductivityAction(connection, customAction.action, customAction.value)
@@ -365,7 +371,8 @@ class KeyCraftImeService : InputMethodService() {
                     ExpansionAction.TAB -> connection.commitText("\t", 1)
                 }
             } else {
-                lastCommittedWord = if (sensitive || original.startsWith(";")) original
+                lastCommittedWord = if (sensitive || original.startsWith(";") ||
+                    !(profile?.autocorrectEnabled ?: true)) original
                     else SmartTypingEngine.autocorrect(this, original)
                 connection.commitText(lastCommittedWord, 1)
                 if (!sensitive) {
@@ -492,7 +499,9 @@ class KeyCraftImeService : InputMethodService() {
             suggestionsDirty = true
             return
         }
-        val items = if (isSensitiveEditor() || composingWord.startsWith(";")) mutableListOf()
+        val profile = ProductivityStore.profileFor(this, currentInputEditorInfo?.packageName)
+        val items = if (isSensitiveEditor() || composingWord.startsWith(";") ||
+            !(profile?.suggestionsEnabled ?: true)) mutableListOf()
             else SmartTypingEngine.suggestions(this, composingWord, previousWords).toMutableList()
         if (composingWord.isEmpty() && undoOriginal != null && undoCorrected != null) {
             items.add(0, "↶ Undo")
