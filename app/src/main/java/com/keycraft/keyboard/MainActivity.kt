@@ -99,7 +99,7 @@ private fun KeyCraftHome(
     var showPanels by remember { mutableStateOf(false) }
 
     if (showPanels) { CustomKeyboardPanelsScreen(onBack = { showPanels = false }); return }
-    if (showProductivityStudio) { TextExpansionStudioScreen(onBack = { showProductivityStudio = false }); return }
+    if (showProductivityStudio) { ProductivitySuiteScreen(onBack = { showProductivityStudio = false }); return }
     if (showKeyboardSettings) { KeyboardSettingsScreen(onBack = { showKeyboardSettings = false }); return }
     if (showThemeStudio) { ThemeStudioScreen(onBack = { showThemeStudio = false }); return }
     if (showSmartTyping) { SmartTypingSettingsScreen(onBack = { showSmartTyping = false }); return }
