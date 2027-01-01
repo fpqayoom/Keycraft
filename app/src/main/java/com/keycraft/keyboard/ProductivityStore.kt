@@ -23,6 +23,7 @@ data class ProductivitySnippet(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val template: String,
+    val shortcut: String,
     val favorite: Boolean = false,
     val enabled: Boolean = true
 )
@@ -76,11 +77,13 @@ object ProductivityStore {
 
     fun snippets(context: Context): List<ProductivitySnippet> = readArray(context, "snippets") { item ->
         val template = item.optString("template").take(MAX_TEXT)
-        if (template.isBlank()) return@readArray null
+        val shortcut = item.optString("shortcut").trim().lowercase()
+        if (template.isBlank() || !validShortcut(shortcut)) return@readArray null
         ProductivitySnippet(
             id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
             name = item.optString("name").take(48),
             template = template,
+            shortcut = shortcut,
             favorite = item.optBoolean("favorite", false),
             enabled = item.optBoolean("enabled", true)
         )
@@ -173,7 +176,10 @@ object ProductivityStore {
         return removed
     }
 
-    fun findSnippet(context: Context, shortcut: String): ProductivitySnippet? =\n        snippets(context).firstOrNull { it.enabled && it.shortcut.equals(shortcut, true) }\n\n    fun findMacro(context: Context, shortcut: String): ProductivityMacro? =
+    fun findSnippet(context: Context, shortcut: String): ProductivitySnippet? =
+        snippets(context).firstOrNull { it.enabled && it.shortcut.equals(shortcut, true) }
+
+    fun findMacro(context: Context, shortcut: String): ProductivityMacro? =
         macros(context).firstOrNull { it.enabled && it.shortcut.equals(shortcut, true) }
 
     fun findAction(context: Context, shortcut: String): ProductivityAction? =
