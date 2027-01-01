@@ -246,21 +246,111 @@ class KeyCraftImeService : InputMethodService() {
 
     private var lastCommittedWord = ""
 
+    private fun runProductivityMacro(
+        connection: android.view.inputmethod.InputConnection,
+        macro: ProductivityMacro
+    ): Boolean {
+        var selectedAll = false
+        macro.steps.forEach { step ->
+            when (step.action) {
+                "TEXT" -> if (step.value.isNotEmpty()) connection.commitText(
+                    TextExpansionStore.expandTemplate(this, step.value), 1
+                )
+                "SPACE" -> connection.commitText(" ", 1)
+                "TAB" -> connection.commitText("\\t", 1)
+                "ENTER" -> connection.commitText("\\n", 1)
+                "BACKSPACE" -> connection.deleteSurroundingText(1, 0)
+                "CURSOR_LEFT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+                "CURSOR_RIGHT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+                "SELECT_ALL" -> {
+                    connection.performContextMenuAction(android.R.id.selectAll)
+                    selectedAll = true
+                }
+                "COPY" -> connection.performContextMenuAction(android.R.id.copy)
+                "PASTE" -> if (!isSensitiveEditor()) connection.performContextMenuAction(android.R.id.paste)
+            }
+        }
+        connection.finishComposingText()
+        updateSuggestions()
+        return selectedAll
+    }
+
+    private fun runProductivityAction(
+        connection: android.view.inputmethod.InputConnection,
+        action: String,
+        value: String
+    ): Boolean {
+        when (action) {
+            "TEXT" -> connection.commitText(TextExpansionStore.expandTemplate(this, value), 1)
+            "SPACE" -> connection.commitText(" ", 1)
+            "TAB" -> connection.commitText("\\t", 1)
+            "ENTER" -> connection.commitText("\\n", 1)
+            "BACKSPACE" -> connection.deleteSurroundingText(1, 0)
+            "CURSOR_LEFT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+            "CURSOR_RIGHT" -> sendProductivityKey(connection, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+            "SELECT_ALL" -> {
+                connection.performContextMenuAction(android.R.id.selectAll)
+                return true
+            }
+            "COPY" -> connection.performContextMenuAction(android.R.id.copy)
+            "PASTE" -> connection.performContextMenuAction(android.R.id.paste)
+            "INSERT_DATE" -> connection.commitText(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()), 1)
+            "INSERT_TIME" -> connection.commitText(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()), 1)
+            "UPPERCASE", "LOWERCASE", "TITLE_CASE", "WRAP_QUOTES", "WRAP_PARENS" -> {
+                val selected = runCatching { connection.getSelectedText(0)?.toString() }.getOrNull()
+                if (!selected.isNullOrEmpty()) {
+                    val transformed = when (action) {
+                        "UPPERCASE" -> selected.uppercase()
+                        "LOWERCASE" -> selected.lowercase()
+                        "TITLE_CASE" -> selected.split(Regex("(\\\\s+)")).joinToString("") { part ->
+                            if (part.isBlank()) part else part.replaceFirstChar { it.uppercase() }
+                        }
+                        "WRAP_QUOTES" -> "\\\"$selected\\\""
+                        else -> "($selected)"
+                    }
+                    connection.commitText(transformed, 1)
+                }
+            }
+        }
+        connection.finishComposingText()
+        updateSuggestions()
+        return false
+    }
+
+    private fun sendProductivityKey(
+        connection: android.view.inputmethod.InputConnection,
+        keyCode: Int
+    ) {
+        val now = android.os.SystemClock.uptimeMillis()
+        connection.sendKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
+        connection.sendKeyEvent(android.view.KeyEvent(android.os.SystemClock.uptimeMillis(), android.os.SystemClock.uptimeMillis(), android.view.KeyEvent.ACTION_UP, keyCode, 0))
+    }
+
     private fun finishCurrentWord(): Boolean {
         val connection = currentInputConnection ?: return false
         var selectedAll = false
         if (composingWord.isNotEmpty()) {
             val original = composingWord
             val sensitive = isSensitiveEditor()
-            val expansion = if (sensitive) null else TextExpansionStore.find(this, original)
-            if (expansion != null) {
+            val profile = ProductivityStore.profileFor(this, currentInputEditorInfo?.packageName)
+            val productivityAllowed = !sensitive
+            val macro = if (productivityAllowed && (profile?.macrosEnabled ?: true))
+                ProductivityStore.findMacro(this, original) else null
+            val customAction = if (productivityAllowed) ProductivityStore.findAction(this, original) else null
+            val expansion = if (productivityAllowed && (profile?.snippetsEnabled ?: true))
+                TextExpansionStore.find(this, original) else null
+            if (macro != null || customAction != null || expansion != null) {
                 connection.commitText("", 1)
                 composingWord = ""
                 composingStart = -1
                 composingEnd = -1
                 undoOriginal = null
                 undoCorrected = null
-                when (expansion.action) {
+                if (macro != null) {
+                    selectedAll = runProductivityMacro(connection, macro)
+                } else if (customAction != null) {
+                    selectedAll = runProductivityAction(connection, customAction.action, customAction.value)
+                } else if (expansion != null) when (expansion.action) {
                     ExpansionAction.TEXT -> {
                         val expandedText = TextExpansionStore.expandTemplate(this, expansion.replacement)
                         connection.commitText(expandedText, 1)
